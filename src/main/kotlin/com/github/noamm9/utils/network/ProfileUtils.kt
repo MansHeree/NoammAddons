@@ -10,6 +10,7 @@ import com.github.noamm9.utils.location.LocationUtils
 import com.github.noamm9.utils.network.cache.*
 import com.github.noamm9.utils.network.data.DungeonStats
 import com.github.noamm9.utils.network.data.MojangData
+import com.github.noamm9.websocket.WebSocket
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.jsonObject
 import java.util.*
@@ -33,6 +34,7 @@ object ProfileUtils {
     suspend fun getUUIDbyName(name: String): Result<MojangData> {
         val key = name.lowercase()
         MojangCache.check(key, "$name not found")?.let { return it }
+        var definitiveNotFound = false
 
         for (api in nameToUuidApis) {
             if (System.currentTimeMillis() < (apiCooldowns[api] ?: 0L)) continue
@@ -44,7 +46,10 @@ object ProfileUtils {
                     apiCooldowns[api] = System.currentTimeMillis() + (5 * 60 * 1000)
                     continue
                 }
-                if (msg.containsOneOf("404", "204")) break
+                if (msg.containsOneOf("404", "204")) {
+                    definitiveNotFound = true
+                    break
+                }
                 continue
             }
 
@@ -58,12 +63,16 @@ object ProfileUtils {
             return Result.success(data)
         }
 
-        return Result.failure<MojangData>(Exception("$name not found")).also { MojangCache.addFailedToCache(key) }
+        if (definitiveNotFound) {
+            return Result.failure<MojangData>(Exception("$name not found")).also { MojangCache.addFailedToCache(key) }
+        }
+        return Result.failure(NoammAPI.NoammAPIException.ApiUnavailable("Could not resolve $name"))
     }
 
     suspend fun getNameByUUID(uuid: UUID): Result<MojangData> {
         val key = uuid.toString().replace("-", "")
         MojangCache.check(key, "UUID not found")?.let { return it }
+        var definitiveNotFound = false
 
         for (api in uuidToNameApis) {
             if (System.currentTimeMillis() < (apiCooldowns[api] ?: 0L)) continue
@@ -75,7 +84,10 @@ object ProfileUtils {
                     apiCooldowns[api] = System.currentTimeMillis() + (5 * 60 * 1000)
                     continue
                 }
-                if (msg.containsOneOf("404", "204")) break
+                if (msg.containsOneOf("404", "204")) {
+                    definitiveNotFound = true
+                    break
+                }
                 continue
             }
 
@@ -89,7 +101,10 @@ object ProfileUtils {
             return Result.success(data)
         }
 
-        return Result.failure<MojangData>(Exception("$key not found")).also { MojangCache.addFailedToCache(key) }
+        if (definitiveNotFound) {
+            return Result.failure<MojangData>(Exception("$key not found")).also { MojangCache.addFailedToCache(key) }
+        }
+        return Result.failure(NoammAPI.NoammAPIException.ApiUnavailable("Could not resolve $key"))
     }
 
     suspend fun getSecrets(playerName: String): Result<Long> {
@@ -114,16 +129,26 @@ object ProfileUtils {
     suspend fun getProfile(playerName: String): Result<DungeonStats> {
         val name = playerName.lowercase()
         ProfileCache.check(name)?.let { return it }
+        MojangCache.clearFailed(name)
 
-        return getUUIDbyName(name).mapCatching { mojangData ->
-            NoammAPI.getDungeonStats(mojangData.uuid).getOrThrow()
-        }.apply {
+        return fetchProfile(name).apply {
             onSuccess { ProfileCache.addToCache(name, it) }
             onFailure { error ->
-                if (error is NoammAPI.NoammAPIException) return@onFailure
-                ProfileCache.addFailedToCache(name)
+                if (isDefinitiveNameFailure(error.message)) ProfileCache.addFailedToCache(name)
             }
         }
+    }
+
+    suspend fun fetchProfile(playerName: String): Result<DungeonStats> {
+        val name = playerName.lowercase()
+        val mojangData = getUUIDbyName(name).getOrElse { return Result.failure(it) }
+        val result = NoammAPI.getDungeonStats(mojangData.uuid)
+        if (result.exceptionOrNull()?.message?.contains("HTTP 404") == true) return Result.success(DungeonStats())
+        return result
+    }
+
+    internal fun isDefinitiveNameFailure(message: String?): Boolean {
+        return message?.matches(Regex("^[A-Za-z0-9_]{1,16} not found$", RegexOption.IGNORE_CASE)) == true
     }
 
     // usuaslly i dont like running commands in the background
@@ -148,6 +173,7 @@ object ProfileUtils {
 
         if (event.unformattedText.substringBefore(":") != mc.user.name) return@listener
         _totalSecrets = event.unformattedText.substringAfter(": ").toLongOrNull()
+        WebSocket.send(mapOf("type" to "secretcount", "secrets" to _totalSecrets))
         ThreadUtils.scheduledTaskServer(5) { listener.unregister() }
     }
 }

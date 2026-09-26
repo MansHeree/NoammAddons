@@ -1,7 +1,6 @@
 package com.github.noamm9.mixin;
 
 import com.github.noamm9.NoammAddons;
-
 import com.github.noamm9.features.impl.dev.Cosmetics;
 import com.github.noamm9.features.impl.dev.text.TextReplacer;
 import net.minecraft.client.gui.Font;
@@ -17,37 +16,32 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 public class MixinFont {
     @Unique
     private static boolean noammaddons$shouldReplace() {
-        return NoammAddons.isLoaded && Cosmetics.INSTANCE.enabled && Cosmetics.INSTANCE.getCustomNames().getValue() && ! TextReplacer.tooltip;
-    }
-
-    @ModifyVariable(method = "prepareText(Ljava/lang/String;FFIZI)Lnet/minecraft/client/gui/Font$PreparedText;", at = @At("HEAD"), argsOnly = true)
-    private String onDrawString(String text) {
-        if (! noammaddons$shouldReplace()) return text;
-        return TextReplacer.handleString(text);
+        return NoammAddons.isLoaded && Cosmetics.INSTANCE.enabled && Cosmetics.getCustomNames().getValue()
+            && TextReplacer.ready && ! TextReplacer.drawingTooltip;
     }
 
     @ModifyVariable(method = "prepareText(Lnet/minecraft/util/FormattedCharSequence;FFIZZI)Lnet/minecraft/client/gui/Font$PreparedText;", at = @At("HEAD"), argsOnly = true)
     private FormattedCharSequence onDrawSequence(FormattedCharSequence text) {
         if (! noammaddons$shouldReplace()) return text;
-        return TextReplacer.handleCharSequence(text);
-    }
-
-    @ModifyVariable(method = "width(Ljava/lang/String;)I", at = @At("HEAD"), argsOnly = true)
-    private String onWidthString(String text) {
-        if (! noammaddons$shouldReplace()) return text;
-        return TextReplacer.handleString(text);
-    }
-
-    @ModifyVariable(method = "width(Lnet/minecraft/network/chat/FormattedText;)I", at = @At("HEAD"), argsOnly = true)
-    private FormattedText onWidthComponent(FormattedText text) {
-        if (! noammaddons$shouldReplace()) return text;
-        if (text instanceof Component) return TextReplacer.handleComponent((Component) text);
-        return text;
+        return TextReplacer.INSTANCE.fn(text);
     }
 
     @ModifyVariable(method = "width(Lnet/minecraft/util/FormattedCharSequence;)I", at = @At("HEAD"), argsOnly = true)
     private FormattedCharSequence onWidthSequence(FormattedCharSequence text) {
         if (! noammaddons$shouldReplace()) return text;
-        return TextReplacer.handleCharSequence(text);
+        return TextReplacer.INSTANCE.fn(text);
+    }
+
+    @ModifyVariable(method = "width(Lnet/minecraft/network/chat/FormattedText;)I", at = @At("HEAD"), argsOnly = true)
+    private FormattedText onWidthSequence(FormattedText text) {
+        if (! noammaddons$shouldReplace()) return text;
+        if (! (text instanceof Component)) return text;
+        return TextReplacer.INSTANCE.fn((Component) text);
+    }
+
+    @ModifyVariable(method = "width(Ljava/lang/String;)I", at = @At("HEAD"), argsOnly = true)
+    private String onWidthSequence(String str) {
+        if (! noammaddons$shouldReplace()) return str;
+        return TextReplacer.INSTANCE.fn(str);
     }
 }

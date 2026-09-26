@@ -1,14 +1,8 @@
 package com.github.noamm9.features.impl.floor7.terminals
 
 import com.github.noamm9.NoammAddons
-import com.github.noamm9.config.types.ColorSetting
-import com.github.noamm9.config.types.DropdownSetting
-import com.github.noamm9.config.types.SliderSetting
-import com.github.noamm9.config.types.ToggleSetting
-import com.github.noamm9.event.impl.ContainerEvent
-import com.github.noamm9.event.impl.MainThreadPacketReceivedEvent
-import com.github.noamm9.event.impl.ScreenEvent
-import com.github.noamm9.event.impl.TerminalEvent
+import com.github.noamm9.config.types.*
+import com.github.noamm9.event.impl.*
 import com.github.noamm9.features.Feature
 import com.github.noamm9.features.impl.floor7.terminals.impl.*
 import com.github.noamm9.init.types.ICustomMenu
@@ -25,10 +19,13 @@ import gg.essential.universal.UKeyboard
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.network.protocol.game.ClientboundSoundPacket
+import net.minecraft.network.protocol.game.ServerboundContainerClickPacket
 import net.minecraft.sounds.SoundEvents
 import java.awt.Color
 
 object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICustomMenu {
+    val fcDelay by SliderSetting("FC delay, (In server ticks)", 7, 0, 8, 1).hideIf { true }
+
     private val redGreenTerm by ToggleSetting("Red-Green", true).section("Toggles")
     private val colorsTerm by ToggleSetting("Colors", true)
     private val startsWithTerm by ToggleSetting("Start-With", true)
@@ -62,9 +59,10 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
     val indicatorColor by ColorSetting("Melody: Indicator", Color(255, 116, 0, 130)).showIf { melodyTerm.value }
     val wrongColor by ColorSetting("Melody: Wrong", Color(255, 0, 0, 130)).showIf { melodyTerm.value }
 
+    private val p3sim get() = mc.connection?.serverData?.ip?.contains("p3sim", ignoreCase = true) == true
+
     private var cachedMinCol: Int? = null
     private var cachedMinRow: Int? = null
-
     private var hoveredSlot: Int? = null
 
     override fun init() {
@@ -163,13 +161,26 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
         }
 
         register<MainThreadPacketReceivedEvent.Pre> {
-            if (! TerminalListener.inTerm) return@register
             if (! soundsEnabled.value) return@register
+            if (! TerminalListener.inTerm) return@register
             val packet = event.packet as? ClientboundSoundPacket ?: return@register
-            if (packet.sound.value() != SoundEvents.NOTE_BLOCK_PLING.value()) return@register
-            if (packet.volume != 8f || packet.pitch != 4.047619f) return@register
-            clickSound.action.invoke()
+            if (p3sim) {
+                if (packet.sound.value() != SoundEvents.EXPERIENCE_ORB_PICKUP) return@register
+                if (packet.volume != 1f || packet.pitch != 1f) return@register
+            }
+            else {
+                if (packet.sound.value() != SoundEvents.NOTE_BLOCK_PLING.value()) return@register
+                if (packet.volume != 8f || packet.pitch != 4.047619f) return@register
+            }
+
             event.isCanceled = true
+        }
+
+        register<PacketEvent.Sent> {
+            if (! soundsEnabled.value) return@register
+            if (! TerminalListener.inTerm) return@register
+            if (event.packet !is ServerboundContainerClickPacket) return@register
+            clickSound.action.invoke()
         }
     }
 

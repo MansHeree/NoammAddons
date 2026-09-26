@@ -2,6 +2,11 @@ import com.github.noamm9.features.impl.general.FriendListM7PB
 import com.github.noamm9.utils.ChatUtils.formattedText
 import com.github.noamm9.utils.ChatUtils.removeFormatting
 import com.github.noamm9.utils.ChatUtils.unformattedText
+import com.github.noamm9.utils.JsonUtils
+import com.github.noamm9.utils.network.NoammAPI
+import com.github.noamm9.utils.network.ProfileUtils
+import com.github.noamm9.utils.network.data.DungeonStats
+import kotlinx.serialization.SerializationException
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Component
@@ -10,6 +15,7 @@ import net.minecraft.network.chat.Style
 import java.util.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -208,6 +214,39 @@ class FriendListM7PBTest {
 
         assertEquals("Eden240", pvVisibleName?.unformattedText)
         assertEquals(hover, pvVisibleName?.style?.hoverEvent)
+    }
+
+    @Test
+    fun `retries temporary api failures`() {
+        assertTrue(FriendListM7PB.isAuthorizationFailure("HTTP 401: Missing authorization token"))
+        assertTrue(FriendListM7PB.isAuthorizationFailure("missing AUTHORIZATION token"))
+        assertFalse(FriendListM7PB.isAuthorizationFailure("HTTP 429: Too Many Requests"))
+        assertFalse(FriendListM7PB.isAuthorizationFailure("player not found"))
+        assertTrue(FriendListM7PB.isRetryableLookupFailure(Exception("HTTP 401: Missing authorization token")))
+        assertTrue(FriendListM7PB.isRetryableLookupFailure(NoammAPI.NoammAPIException.RateLimited()))
+        assertTrue(FriendListM7PB.isRetryableLookupFailure(NoammAPI.NoammAPIException.ApiUnavailable()))
+        assertTrue(FriendListM7PB.isRetryableLookupFailure(Exception("HTTP 503: Service Unavailable")))
+        assertTrue(FriendListM7PB.isRetryableLookupFailure(Exception("connection reset")))
+        assertFalse(FriendListM7PB.isRetryableLookupFailure(Exception("HTTP 404: profile not found")))
+        assertFalse(FriendListM7PB.isRetryableLookupFailure(Exception("player not found")))
+        assertTrue(FriendListM7PB.isNameLookupFailure("webcherries3 not found"))
+        assertFalse(FriendListM7PB.isNameLookupFailure("HTTP 404: profile not found"))
+        assertTrue(FriendListM7PB.isNoProfileDataFailure("HTTP 404: profile not found"))
+        assertTrue(FriendListM7PB.isNoProfileDataFailure(SerializationException("missing dungeon data")))
+        assertFalse(FriendListM7PB.isNoProfileDataFailure("webcherries3 not found"))
+        assertFalse(FriendListM7PB.isNoProfileDataFailure("HTTP 503: Service Unavailable"))
+        assertTrue(FriendListM7PB.shouldRetryLookupFailure(Exception("HTTP 403"), true))
+        assertFalse(FriendListM7PB.shouldRetryLookupFailure(Exception("HTTP 403"), false))
+        assertFalse(FriendListM7PB.shouldRetryLookupFailure(SerializationException("missing dungeon data"), true))
+        assertTrue(ProfileUtils.isDefinitiveNameFailure("Nelly_0 not found"))
+        assertFalse(ProfileUtils.isDefinitiveNameFailure("HTTP 503: Service Unavailable"))
+    }
+
+    @Test
+    fun `sparse dungeon data represents no m7 pb`() {
+        val profile = JsonUtils.json.decodeFromString<DungeonStats>("{}")
+
+        assertTrue(profile.dungeons.masterCatacombs.fastestTimeSPlus.isEmpty())
     }
 
 }

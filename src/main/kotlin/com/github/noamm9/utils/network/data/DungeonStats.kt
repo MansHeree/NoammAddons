@@ -6,16 +6,16 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class DungeonStats(
-    @SerialName("favorite_arrow") val favoriteArrow: String,
-    @SerialName("selected_power") val selectedPower: String,
-    @SerialName("abiphone_contacts") val abiphoneContacts: List<String>,
-    @SerialName("consumed_rift_prism") val consumedRiftPrism: Boolean,
-    @SerialName("blood_mobs_killed") val bloodMobsKilled: Int,
-    val dungeons: DungeonData,
-    @SerialName("active_pet") val activePet: PetSummary?,
-    val pets: List<PetSummary>,
-    @SerialName("armor_data") val armorData: String,
-    @SerialName("talisman_bag_data") val talismanBagData: String
+    @SerialName("favorite_arrow") val favoriteArrow: String = "",
+    @SerialName("selected_power") val selectedPower: String = "",
+    @SerialName("abiphone_contacts") val abiphoneContacts: List<String> = emptyList(),
+    @SerialName("consumed_rift_prism") val consumedRiftPrism: Boolean = false,
+    @SerialName("blood_mobs_killed") val bloodMobsKilled: Int = 0,
+    val dungeons: DungeonData = DungeonData(),
+    @SerialName("active_pet") val activePet: PetSummary? = null,
+    val pets: List<PetSummary> = emptyList(),
+    @SerialName("armor_data") val armorData: String = "",
+    @SerialName("talisman_bag_data") val talismanBagData: String = ""
 ) {
     val armorInv by lazy { ApiUtils.decodeBase64ItemList(armorData) }
     val magicalPower by lazy { ApiUtils.getMagicalPower(ApiUtils.decodeBase64ItemList(talismanBagData), this) }
@@ -25,18 +25,18 @@ data class DungeonStats(
 
     @Serializable
     data class DungeonData(
-        @SerialName("total_runs") val totalRuns: Int,
-        val secrets: Int,
-        @SerialName("player_classes") val playerClasses: Map<String, Double>,
-        @SerialName("catacombs_experience") val catacombsExperience: Double,
-        val catacombs: TierData,
-        @SerialName("master_catacombs") val masterCatacombs: TierData
+        @SerialName("total_runs") val totalRuns: Int = 0,
+        val secrets: Int = 0,
+        @SerialName("player_classes") val playerClasses: Map<String, Double> = emptyMap(),
+        @SerialName("catacombs_experience") val catacombsExperience: Double = 0.0,
+        val catacombs: TierData = TierData(),
+        @SerialName("master_catacombs") val masterCatacombs: TierData = TierData()
     )
 
     @Serializable
     data class TierData(
-        @SerialName("tier_completions") val tierCompletions: Map<String, Int>,
-        @SerialName("fastest_time_s_plus") val fastestTimeSPlus: Map<String, Long>
+        @SerialName("tier_completions") val tierCompletions: Map<String, Int> = emptyMap(),
+        @SerialName("fastest_time_s_plus") val fastestTimeSPlus: Map<String, Long> = emptyMap()
     )
 
     @Serializable

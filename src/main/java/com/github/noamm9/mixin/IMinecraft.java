@@ -7,8 +7,6 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(Minecraft.class)
 public interface IMinecraft {
-    // used to bypass mods like no chat reports from
-    // hooking the getter and returning EMPTY_KEY_MANAGER
     @Accessor("profileKeyPairManager")
     ProfileKeyPairManager getKeyPair();
 }

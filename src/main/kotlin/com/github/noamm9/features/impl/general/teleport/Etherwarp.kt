@@ -1,15 +1,7 @@
 package com.github.noamm9.features.impl.general.teleport
 
-import com.github.noamm9.config.types.ColorSetting
-import com.github.noamm9.config.types.DropdownSetting
-import com.github.noamm9.config.types.SliderSetting
-import com.github.noamm9.config.types.ToggleSetting
-import com.github.noamm9.event.impl.MainThreadPacketReceivedEvent
-//#if CHEAT
-import com.github.noamm9.event.impl.MouseClickEvent
-//#endif
-import com.github.noamm9.event.impl.PacketEvent
-import com.github.noamm9.event.impl.RenderWorldEvent
+import com.github.noamm9.config.types.*
+import com.github.noamm9.event.impl.*
 import com.github.noamm9.features.Feature
 import com.github.noamm9.utils.*
 import com.github.noamm9.utils.ColorUtils.withAlpha
@@ -20,18 +12,12 @@ import com.github.noamm9.utils.items.ItemUtils.skyblockId
 import com.github.noamm9.utils.items.TeleportUtils
 import com.github.noamm9.utils.render.world.Render3D.renderBlock
 import com.github.noamm9.utils.render.world.Render3D.renderBox
-//#if CHEAT
 import gg.essential.universal.UMinecraft
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-//#endif
-import net.minecraft.network.protocol.game.ClientboundSoundPacket
-import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket
-import net.minecraft.network.protocol.game.ServerboundUseItemPacket
+import net.minecraft.network.protocol.game.*
 import net.minecraft.sounds.SoundEvents
-//#if CHEAT
 import org.lwjgl.glfw.GLFW
-//#endif
 import java.awt.Color
 
 object Etherwarp: Feature("Etherwarp overlay and sound.") {

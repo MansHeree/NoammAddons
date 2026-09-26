@@ -7,65 +7,48 @@ import net.minecraft.util.FormattedCharSequence
 import java.util.Optional
 import kotlin.collections.ArrayDeque
 
-
 /**
  * Taken from Starred's library
- * Under BSD 3-Clause License https://github.com/skies-starred/library/blob/master/LICENSE
- * https://github.com/skies-starred/library/blob/master/src/main/kotlin/xyz/aerii/library/handlers/minecraft/AbstractWords.kt
+ * Under BSD 3-Clause License
+ * https://github.com/skies-starred/library/blob/7a2ddc19f9e1c7356005ff317fbf0eba855935a5/src/main/kotlin/foo/starred/snowbird/api/text/replacer/AbstractTextReplacer.kt
  * Modified by Noamm9
  */
 abstract class AhoCorasick {
-    private class Node {
-        val goto = Int2ObjectOpenHashMap<Node>(4)
-        var fail: Node? = null
-        var output: Int = - 1
-    }
-
     private var root = Node()
     private var ia = emptyArray<IntArray>()
     private var r0 = emptyArray<String>()
     private var r1 = emptyArray<Component>()
     private var r2 = emptyArray<FormattedCharSequence>()
+    private var firstChars = emptySet<Int>()
 
-    private var overwriteStr = emptyArray<Array<String>>()
-    private var overwriteCps = emptyArray<Array<IntArray>>()
-    private val overwritesRaw = HashMap<String, MutableList<String>>()
+    private var map0 = HashMap<String, String>()
+    private var map1 = HashMap<String, Component>()
+    private var map2 = HashMap<String, FormattedCharSequence>()
 
-    var skips: String? = null
+    private val stringCache = LruCache<String, String>(CACHE_SIZE)
+    private val componentCache = LruCache<Component, Component>(CACHE_SIZE)
+    private val sequenceCache = LruCache<FormattedCharSequence, FormattedCharSequence>(CACHE_SIZE)
 
-    var map0 = HashMap<String, String>()
-        private set
-
-    var map1 = HashMap<String, Component>()
-        private set
-
-    var map2 = HashMap<String, FormattedCharSequence>()
-        private set
-
-    fun put(key: String, str: String, cmp: Component, seq: FormattedCharSequence) {
+    fun put(key: String, str: String, cmp: Component, seq: FormattedCharSequence = cmp.visualOrderText) {
         map0[key] = str
         map1[key] = cmp
         map2[key] = seq
-    }
-
-    fun put(key: String, str: String) {
-        val cmp = Component.literal(str)
-        put(key, str, cmp, cmp.visualOrderText)
     }
 
     fun remove(key: String) {
         map0.remove(key)
         map1.remove(key)
         map2.remove(key)
-        overwritesRaw.remove(key)
     }
 
-    fun putOverwrite(key: String, unlessFollowedBy: String) {
-        overwritesRaw.getOrPut(key) { mutableListOf() }.add(unlessFollowedBy)
-    }
+    fun clear() {
+        map0.clear()
+        map1.clear()
+        map2.clear()
 
-    fun removeOverwrite(key: String, unlessFollowedBy: String) {
-        overwritesRaw[key]?.remove(unlessFollowedBy)
+        stringCache.clear()
+        componentCache.clear()
+        sequenceCache.clear()
     }
 
     fun build() {
@@ -78,8 +61,7 @@ abstract class AhoCorasick {
             r0 = emptyArray()
             r1 = emptyArray()
             r2 = emptyArray()
-            overwriteStr = emptyArray()
-            overwriteCps = emptyArray()
+            firstChars = emptySet()
             return
         }
 
@@ -87,9 +69,7 @@ abstract class AhoCorasick {
         r0 = Array(n) { map0[keys[it]] !! }
         r1 = Array(n) { map1[keys[it]] !! }
         r2 = Array(n) { map2[keys[it]] !! }
-
-        overwriteStr = Array(n) { (overwritesRaw[keys[it]] ?: emptyList()).toTypedArray() }
-        overwriteCps = Array(n) { (overwritesRaw[keys[it]] ?: emptyList()).map { s -> s.codePoints().toArray() }.toTypedArray() }
+        firstChars = ia.map { it[0] }.toHashSet()
 
         root = Node()
         val queue = ArrayDeque<Node>(n * 4)
@@ -136,75 +116,109 @@ abstract class AhoCorasick {
         }
     }
 
-    private fun isBlockedInString(idx: Int, input: String, next: Int): Boolean {
-        val blockers = overwriteStr[idx]
-        if (blockers.isEmpty()) return false
-
-        for (blocker in blockers) {
-            if (input.regionMatches(next, blocker, 0, blocker.length)) return true
-        }
-
-        return false
-    }
-
-    private fun isBlockedInCodepoints(idx: Int, chars: IntArray, size: Int, next: Int): Boolean {
-        val blockers = overwriteCps[idx]
-        if (blockers.isEmpty()) return false
-
-        outer@ for (blocker in blockers) {
-            if (next + blocker.size > size) continue
-
-            for (k in blocker.indices) {
-                if (chars[next + k] != blocker[k]) continue@outer
-            }
-
-            return true
-        }
-
-        return false
-    }
-
-    fun replaceString(input: String): String {
+    fun fn(input: String): String {
         if (ia.isEmpty()) return input
+        return stringCache.getOrPut(input) { replaceString(input) }
+    }
 
-        val len = input.length
-        if (len == 0) return input
+    private fun replaceString(input: String): String {
+        val chars = input.codePoints().toArray()
+        val size = chars.size
+        if (size == 0) return input
 
-        val sb = StringBuilder(len + 32)
-        val b = IntArray(len)
+        var hasFirstChar = false
+        for (i in 0 until size) {
+            if (chars[i] in firstChars) {
+                hasFirstChar = true
+                break
+            }
+        }
+        if (! hasFirstChar) return input
+
+        val sb = StringBuilder(size + 32)
+        val b = IntArray(size)
         var bl = 0
         var i = 0
         var state = root
+        var matched = false
 
-        while (i < len) {
-            val cp = input.codePointAt(i)
-            state = state.goto.get(cp) ?: root
+        var pendingOutput = - 1
+        var pendingStartAbs = - 1
+        var pendingEndAbs = - 1
+        var pendingBl = - 1
 
-            b[bl] = cp
-            bl ++
+        fun flush(upto: Int) {
+            for (j in 0 until upto) sb.appendCodePoint(b[j])
+        }
 
-            val next = i + Character.charCount(cp)
+        fun commitPending(isEnd: Boolean) {
+            val matchLen = ia[pendingOutput].size
+            val trailingLen = bl - pendingBl
 
-            if (state.output >= 0 && ! isBlockedInString(state.output, input, next)) {
-                val idx = state.output
-                bl -= ia[idx].size
+            bl = pendingBl - matchLen
+            flush(bl)
+            sb.append(r0[pendingOutput])
+            matched = true
 
-                for (j in 0 ..< bl) sb.appendCodePoint(b[j])
-                sb.append(r0[idx])
+            if (isEnd) {
+                for (k in 0 until trailingLen) b[k] = b[pendingBl + k]
+                flush(trailingLen)
+                bl = 0
+            }
+            else {
+                i = pendingEndAbs + 1
                 bl = 0
                 state = root
             }
 
-            i = next
+            pendingOutput = - 1
         }
 
-        for (j in 0 ..< bl) sb.appendCodePoint(b[j])
+        while (i < size) {
+            state = state.goto.get(chars[i]) ?: root
+
+            b[bl] = chars[i]
+            bl ++
+
+            if (state.output >= 0) {
+                val length = ia[state.output].size
+                val startAbs = i - length + 1
+
+                val effPrev = findColor(chars, startAbs)
+                val validBefore = effPrev < 0 || ! isNameChar(chars[effPrev])
+                val validAfter = i == size - 1 || ! isNameChar(chars[i + 1])
+
+                if (validBefore && validAfter) {
+                    if (pendingOutput == - 1 || startAbs == pendingStartAbs) {
+                        pendingOutput = state.output
+                        pendingStartAbs = startAbs
+                        pendingEndAbs = i
+                        pendingBl = bl
+                    }
+                    else {
+                        commitPending(false)
+                        continue
+                    }
+                }
+            }
+
+            i ++
+        }
+
+        if (pendingOutput != - 1) commitPending(true)
+
+        if (! matched) return input
+
+        flush(bl)
         return sb.toString()
     }
 
-    fun replaceComponent(input: Component): Component {
+    fun fn(input: Component): Component {
         if (ia.isEmpty()) return input
+        return componentCache.getOrPut(input) { replaceComponent(input) }
+    }
 
+    private fun replaceComponent(input: Component): Component {
         var chars = IntArray(128)
         val styles = ArrayList<Style>(128)
         var size = 0
@@ -220,10 +234,17 @@ abstract class AhoCorasick {
             Optional.empty()
         }, Style.EMPTY)
 
-        if (size == 0) return input.copy()
+        if (size == 0) return input
 
-        val skip = skips
-        val bool = skip != null
+        var hasFirstChar = false
+        for (i in 0 until size) {
+            if (chars[i] in firstChars) {
+                hasFirstChar = true
+                break
+            }
+        }
+        if (! hasFirstChar) return input
+
         val result = Component.empty()
 
         val b = IntArray(size)
@@ -231,6 +252,12 @@ abstract class AhoCorasick {
         var bl = 0
         var i = 0
         var state = root
+        var matched = false
+
+        var pendingOutput = - 1
+        var pendingStartAbs = - 1
+        var pendingEndAbs = - 1
+        var pendingBl = - 1
 
         fun flush() {
             var j = 0
@@ -247,40 +274,79 @@ abstract class AhoCorasick {
             }
         }
 
-        while (i < size) {
-            if (bool && styles[i].insertion == skip) {
+        fun commitPending(isEnd: Boolean) {
+            val matchLen = ia[pendingOutput].size
+            val trailingLen = bl - pendingBl
+
+            bl = pendingBl - matchLen
+            flush()
+            result.append(r1[pendingOutput])
+            matched = true
+
+            if (isEnd) {
+                for (k in 0 until trailingLen) {
+                    b[k] = b[pendingBl + k]
+                    bs[k] = bs[pendingBl + k]
+                }
+                bl = trailingLen
                 flush()
                 bl = 0
+            }
+            else {
+                i = pendingEndAbs + 1
+                bl = 0
                 state = root
-                result.append(Component.literal(Character.toString(chars[i])).withStyle(styles[i]))
-                i ++
-                continue
             }
 
-            state = state.goto.getOrElse(chars[i]) { null } ?: root
+            pendingOutput = - 1
+        }
+
+        while (i < size) {
+            state = state.goto.get(chars[i]) ?: root
 
             b[bl] = chars[i]
             bs[bl] = styles[i]
             bl ++
 
-            if (state.output >= 0 && ! isBlockedInCodepoints(state.output, chars, size, i + 1)) {
-                bl -= ia[state.output].size
-                flush()
-                result.append(r1[state.output])
-                bl = 0
-                state = root
+            if (state.output >= 0) {
+                val length = ia[state.output].size
+                val startAbs = i - length + 1
+
+                val effPrev = findColor(chars, startAbs)
+                val validBefore = effPrev < 0 || ! isNameChar(chars[effPrev])
+                val validAfter = i == size - 1 || ! isNameChar(chars[i + 1])
+
+                if (validBefore && validAfter) {
+                    if (pendingOutput == - 1 || startAbs == pendingStartAbs) {
+                        pendingOutput = state.output
+                        pendingStartAbs = startAbs
+                        pendingEndAbs = i
+                        pendingBl = bl
+                    }
+                    else {
+                        commitPending(false)
+                        continue
+                    }
+                }
             }
 
             i ++
         }
 
+        if (pendingOutput != - 1) commitPending(true)
+
+        if (! matched) return input
+
         flush()
         return result
     }
 
-    fun replaceCharSequence(input: FormattedCharSequence): FormattedCharSequence {
+    fun fn(input: FormattedCharSequence): FormattedCharSequence {
         if (ia.isEmpty()) return input
+        return sequenceCache.getOrPut(input) { replaceSequence(input) }
+    }
 
+    private fun replaceSequence(input: FormattedCharSequence): FormattedCharSequence {
         var chars = IntArray(128)
         val styles = ArrayList<Style>(128)
         var size = 0
@@ -295,8 +361,14 @@ abstract class AhoCorasick {
 
         if (size == 0) return input
 
-        val skip = skips
-        val bool = skip != null
+        var hasFirstChar = false
+        for (i in 0 until size) {
+            if (chars[i] in firstChars) {
+                hasFirstChar = true
+                break
+            }
+        }
+        if (! hasFirstChar) return input
 
         return FormattedCharSequence { sink ->
             val s = IntArray(size)
@@ -305,47 +377,104 @@ abstract class AhoCorasick {
             var i = 0
             var state = root
 
-            while (i < size) {
-                if (bool && styles[i].insertion == skip) {
-                    for (j in 0 ..< bl) sink.accept(0, bs[j] !!, s[j])
+            var pendingOutput = - 1
+            var pendingStartAbs = - 1
+            var pendingEndAbs = - 1
+            var pendingBl = - 1
 
-                    bl = 0
-                    state = root
+            fun flush(upto: Int) {
+                for (j in 0 until upto) sink.accept(0, bs[j] !!, s[j])
+            }
 
-                    sink.accept(0, styles[i], chars[i])
-                    i ++
-                    continue
+            fun commitPending(isEnd: Boolean) {
+                val io = pendingOutput
+                val matchLen = ia[io].size
+                val trailingLen = bl - pendingBl
+
+                bl = pendingBl - matchLen
+                flush(bl)
+
+                val bss = bs[bl] !!
+                r2[io].accept { _, repStyle, repCp ->
+                    sink.accept(0, repStyle.applyTo(bss), repCp)
+                    true
                 }
 
+                if (isEnd) {
+                    for (k in 0 until trailingLen) {
+                        s[k] = s[pendingBl + k]
+                        bs[k] = bs[pendingBl + k]
+                    }
+                    bl = trailingLen
+                    flush(bl)
+                    bl = 0
+                }
+                else {
+                    i = pendingEndAbs + 1
+                    bl = 0
+                    state = root
+                }
+
+                pendingOutput = - 1
+            }
+
+            while (i < size) {
                 state = state.goto.get(chars[i]) ?: root
 
                 s[bl] = chars[i]
                 bs[bl] = styles[i]
                 bl ++
 
-                if (state.output >= 0 && ! isBlockedInCodepoints(state.output, chars, size, i + 1)) {
-                    val io = state.output
-                    val ml = ia[io].size
-                    val ms = bl - ml
+                if (state.output >= 0) {
+                    val length = ia[state.output].size
+                    val startAbs = i - length + 1
 
-                    for (j in 0 ..< ms) sink.accept(0, bs[j] !!, s[j])
+                    val effPrev = findColor(chars, startAbs)
+                    val validBefore = effPrev < 0 || ! isNameChar(chars[effPrev])
+                    val validAfter = i == size - 1 || ! isNameChar(chars[i + 1])
 
-                    val bss = bs[ms] !!
-                    r2[io].accept { _, repStyle, repCp ->
-                        sink.accept(0, repStyle.applyTo(bss), repCp)
-                        true
+                    if (validBefore && validAfter) {
+                        if (pendingOutput == - 1 || startAbs == pendingStartAbs) {
+                            pendingOutput = state.output
+                            pendingStartAbs = startAbs
+                            pendingEndAbs = i
+                            pendingBl = bl
+                        }
+                        else {
+                            commitPending(false)
+                            continue
+                        }
                     }
-
-                    bl = 0
-                    state = root
                 }
 
                 i ++
             }
 
-            for (j in 0 ..< bl) sink.accept(0, bs[j] !!, s[j])
+            if (pendingOutput != - 1) commitPending(true)
 
+            flush(bl)
             true
+        }
+    }
+
+    private fun isNameChar(cp: Int) = (cp in 'a'.code .. 'z'.code) || (cp in 'A'.code .. 'Z'.code) || (cp in '0'.code .. '9'.code) || cp == '_'.code
+    private fun findColor(chars: IntArray, startAbs: Int): Int {
+        var idx = startAbs - 1
+        while (idx >= 1 && chars[idx - 1] == 0x00A7) idx -= 2 // '§'
+        return idx
+    }
+
+    companion object {
+        private const val CACHE_SIZE = 256
+
+        private class Node {
+            val goto = Int2ObjectOpenHashMap<Node>(4)
+            var fail: Node? = null
+            var output: Int = - 1
+        }
+
+        private class LruCache<K, V>(private val maxSize: Int): LinkedHashMap<K, V>(maxSize, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>) = size > maxSize
         }
     }
 }

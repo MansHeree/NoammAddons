@@ -1,26 +1,34 @@
 package com.github.noamm9.features.impl.general
 
 import com.github.noamm9.NoammAddons.mc
+import com.github.noamm9.NoammAddons.scope
 import com.github.noamm9.event.impl.ChatMessageEvent
 import com.github.noamm9.features.Feature
 import com.github.noamm9.config.types.ToggleSetting
+import com.github.noamm9.interfaces.IChatComponent
 import com.github.noamm9.utils.ChatUtils.removeFormatting
 import com.github.noamm9.utils.ChatUtils.unformattedText
 import com.github.noamm9.utils.NumbersUtils.romanToDecimal
-import com.github.noamm9.utils.ThreadUtils
+import com.github.noamm9.utils.network.ApiAuth
+import com.github.noamm9.utils.network.NoammAPI
 import com.github.noamm9.utils.network.ProfileUtils
+import com.github.noamm9.utils.network.cache.MojangCache
+import com.github.noamm9.utils.network.cache.ProfileCache
+import com.github.noamm9.utils.network.data.DungeonStats
 import gg.essential.universal.UChat
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.serialization.SerializationException
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
 import net.minecraft.network.chat.Style
 import java.util.*
+import java.util.concurrent.ConcurrentHashMap
 
 object FriendListM7PB: Feature(
     name = "Friend List M7 PB",
@@ -39,6 +47,9 @@ object FriendListM7PB: Feature(
         " is in SkyBlock - Master Mode The Catacombs - \\[MM] Floor (?<floor>[IVXLCDM]+)",
         RegexOption.IGNORE_CASE
     )
+    private val personalBestCache = ConcurrentHashMap<String, PersonalBest>()
+    private val lookupJobs = ConcurrentHashMap<String, Job>()
+    private val pages = ConcurrentHashMap<Int, PageState>()
 
     private var requestId = 0
 
@@ -53,28 +64,52 @@ object FriendListM7PB: Feature(
 
     private fun enrichFriendList(lines: List<Component>) {
         val thisRequest = ++ requestId
+        val friends = lines.mapNotNull { extractFriend(it.unformattedText) }
+            .distinctBy { it.displayName.lowercase() }
 
-        ThreadUtils.async {
-            val friends = lines.mapNotNull { extractFriend(it.unformattedText) }
-                .distinctBy { it.displayName.lowercase() }
+        val personalBests = ConcurrentHashMap<String, PersonalBest>()
+        friends.forEach {
+            val key = it.displayName.lowercase()
+            personalBests[key] = personalBestCache[key] ?: PersonalBest.Retrying
+        }
+        val page = PageState(lines, personalBests)
+        pages[thisRequest] = page
+        showPage(page, false)
 
-            if (friends.isEmpty()) return@async showLines(lines)
+        friends.forEach(::startLookup)
+    }
 
-            val semaphore = Semaphore(MAX_CONCURRENT_LOOKUPS)
-            val personalBests = coroutineScope {
-                friends.map { friend ->
-                    async {
-                        friend.displayName.lowercase() to semaphore.withPermit { getM7PB(friend) }
+    private fun startLookup(friend: FriendEntry) {
+        val key = friend.displayName.lowercase()
+        if (personalBestCache.containsKey(key)) return
+
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val personalBest = getM7PB(friend)
+                personalBestCache[key] = personalBest
+                pages.values.forEach { page ->
+                    if (page.personalBests.containsKey(key)) {
+                        page.personalBests[key] = personalBest
+                        showPage(page, true)
                     }
-                }.awaitAll().toMap()
+                }
             }
+            finally {
+                lookupJobs.remove(key, coroutineContext.job)
+            }
+        }
 
-            val enriched = lines.map { line ->
-                val friend = extractFriend(line.unformattedText) ?: return@map line
-                formatFriendLine(line, friend.displayName, personalBests[friend.displayName.lowercase()] ?: PersonalBest.Unavailable)
-            }
-            if (thisRequest != requestId) return@async
-            showLines(enriched)
+        if (lookupJobs.putIfAbsent(key, job) == null) job.start() else job.cancel()
+    }
+
+    private fun enrichLines(lines: List<Component>, personalBests: Map<String, PersonalBest>): List<Component> {
+        return lines.map { line ->
+            val friend = extractFriend(line.unformattedText) ?: return@map line
+            formatFriendLine(
+                line,
+                friend.displayName,
+                personalBests[friend.displayName.lowercase()] ?: PersonalBest.Unavailable
+            )
         }
     }
 
@@ -98,13 +133,40 @@ object FriendListM7PB: Feature(
     }
 
     private suspend fun getM7PB(friend: FriendEntry): PersonalBest {
-        for (name in friend.lookupNames) {
-            val profile = ProfileUtils.getProfile(name).getOrNull() ?: continue
-            val milliseconds = profile.dungeons.masterCatacombs.fastestTimeSPlus[M7_FLOOR]
-                ?: return PersonalBest.NoSPlus
-            return PersonalBest.Time(milliseconds)
+        lookup@ while (true) {
+            if (ApiAuth.token == null) {
+                delay(RETRY_DELAY_MS)
+                continue
+            }
+
+            var retryNameLookup = false
+            for (name in friend.lookupNames) {
+                val result = fetchProfile(name)
+                val profile = result.getOrNull()
+                if (profile != null) {
+                    val milliseconds = profile.dungeons.masterCatacombs.fastestTimeSPlus[M7_FLOOR]
+                        ?: return PersonalBest.NoSPlus
+                    return PersonalBest.Time(milliseconds)
+                }
+
+                val error = result.exceptionOrNull()
+                if (isNoProfileDataFailure(error)) return PersonalBest.NoSPlus
+                if (shouldRetryLookupFailure(error, MojangCache.getOrNull(name) != null)) {
+                    delay(RETRY_DELAY_MS)
+                    continue@lookup
+                }
+                if (isNameLookupFailure(error?.message)) retryNameLookup = true
+            }
+
+            if (! retryNameLookup) return PersonalBest.Unavailable
+            delay(RETRY_DELAY_MS)
         }
-        return PersonalBest.Unavailable
+    }
+
+    private suspend fun fetchProfile(name: String): Result<DungeonStats> {
+        MojangCache.clearFailed(name)
+        ProfileCache.clearFailed(name)
+        return ProfileUtils.getProfile(name)
     }
 
     private fun formatFriendLine(original: Component, name: String, personalBest: PersonalBest): Component {
@@ -147,6 +209,7 @@ object FriendListM7PB: Feature(
             is PersonalBest.Time -> Component.literal(formatPB(personalBest.milliseconds)).withStyle(ChatFormatting.AQUA)
             PersonalBest.NoSPlus -> Component.literal("No S+").withStyle(ChatFormatting.GRAY)
             PersonalBest.Unavailable -> Component.literal("N/A").withStyle(ChatFormatting.GRAY)
+            PersonalBest.Retrying -> Component.literal("...").withStyle(ChatFormatting.GRAY)
         }
 
         return Component.literal(" [").withStyle(ChatFormatting.DARK_GRAY)
@@ -158,11 +221,19 @@ object FriendListM7PB: Feature(
 
     private fun styledText(text: String, style: Style) = Component.literal(text).setStyle(style)
 
-    private fun showLines(lines: List<Component>) {
+    private fun showPage(page: PageState, replace: Boolean) {
+        val lines = enrichLines(page.lines, page.personalBests)
         if (lines.isEmpty()) return
         val output = joinLines(lines)
 
         mc.execute {
+            if (replace) {
+                val current = page.displayedMessage ?: return@execute
+                val modified = ClientReceiveMessageEvents.MODIFY_GAME.invoker().modifyReceivedGameMessage(output, false)
+                if ((mc.gui.chat as IChatComponent).replaceMessage(current, modified)) page.displayedMessage = modified
+                return@execute
+            }
+
             if (! ClientReceiveMessageEvents.ALLOW_GAME.invoker().allowReceiveGameMessage(output, false)) {
                 ClientReceiveMessageEvents.GAME_CANCELED.invoker().onReceiveGameMessageCanceled(output, false)
                 return@execute
@@ -170,6 +241,7 @@ object FriendListM7PB: Feature(
 
             val modified = ClientReceiveMessageEvents.MODIFY_GAME.invoker().modifyReceivedGameMessage(output, false)
             UChat.chat(modified)
+            page.displayedMessage = modified
             ClientReceiveMessageEvents.GAME.invoker().onReceiveGameMessage(modified, false)
         }
     }
@@ -207,6 +279,37 @@ object FriendListM7PB: Feature(
             val floor = match.groups["floor"]?.value?.romanToDecimal()?.takeIf { it > 0 } ?: return@replace match.value
             " is in SkyBlock - In MM$floor"
         }
+    }
+
+    internal fun isAuthorizationFailure(message: String?): Boolean {
+        return message?.contains("401") == true || message?.contains("Missing authorization token", ignoreCase = true) == true
+    }
+
+    internal fun isRetryableLookupFailure(error: Throwable?): Boolean {
+        if (error == null) return false
+        val message = error.message.orEmpty()
+        if (isAuthorizationFailure(message) || error is NoammAPI.NoammAPIException) return true
+
+        val status = httpFailure.find(message)?.groups?.get("status")?.value?.toIntOrNull()
+        if (status != null) return status == 408 || status == 425 || status == 429 || status >= 500
+        if (isNameLookupFailure(message) || message.contains("not found", ignoreCase = true)) return false
+        return true
+    }
+
+    internal fun isNameLookupFailure(message: String?): Boolean {
+        return message?.matches(nameLookupFailure) == true
+    }
+
+    internal fun isNoProfileDataFailure(message: String?): Boolean {
+        return httpFailure.find(message.orEmpty())?.groups?.get("status")?.value == "404"
+    }
+
+    internal fun isNoProfileDataFailure(error: Throwable?): Boolean {
+        return error is SerializationException || isNoProfileDataFailure(error?.message)
+    }
+
+    internal fun shouldRetryLookupFailure(error: Throwable?, uuidResolved: Boolean): Boolean {
+        return ! isNoProfileDataFailure(error) && (uuidResolved || isRetryableLookupFailure(error))
     }
 
     internal fun isFriendList(text: String): Boolean {
@@ -281,13 +384,24 @@ object FriendListM7PB: Feature(
 
     internal data class FriendEntry(val displayName: String, val lookupNames: List<String>)
 
+    private class PageState(
+        val lines: List<Component>,
+        val personalBests: ConcurrentHashMap<String, PersonalBest>
+    ) {
+        @Volatile
+        var displayedMessage: Component? = null
+    }
+
     private sealed interface PersonalBest {
         data class Time(val milliseconds: Long): PersonalBest
         data object NoSPlus: PersonalBest
         data object Unavailable: PersonalBest
+        data object Retrying: PersonalBest
     }
 
     private const val M7_FLOOR = "7"
-    private const val MAX_CONCURRENT_LOOKUPS = 4
+    private const val RETRY_DELAY_MS = 5_000L
+    private val nameLookupFailure = Regex("^[A-Za-z0-9_]{1,16} not found$", RegexOption.IGNORE_CASE)
+    private val httpFailure = Regex("HTTP\\s+(?<status>\\d{3})", RegexOption.IGNORE_CASE)
     private val legacyFormattingCode = Regex("[§&][0-9a-fk-or]", RegexOption.IGNORE_CASE)
 }

@@ -24,9 +24,12 @@ import java.util.concurrent.*
 import kotlin.math.abs
 
 object Cosmetics: Feature(toggled = true) {
-    val customNames by ToggleSetting("Show Custom Names", true)
+    @JvmStatic val customNames by ToggleSetting("Show Custom Names", true)
+    @JvmStatic val loreNames by ToggleSetting("Show Name in Lore", true).showIf { customNames.value }
+
     val customSizes by ToggleSetting("Show Custom Sizes", true)
     val showHalo by ToggleSetting("Show Halos", true)
+    val showDragonWings by ToggleSetting("Show Dragon Wings", true)
     val reload by ButtonSetting("Reload Cosmetics") {
         if (System.currentTimeMillis() - lastReload >= 15_000) init()
         else NotificationManager.push("Cosmetics", "Please wait another ${NumbersUtils.formatTime(150_000 - (System.currentTimeMillis() - lastReload))} before reloading again.")
@@ -41,6 +44,7 @@ object Cosmetics: Feature(toggled = true) {
             lastReload = System.currentTimeMillis()
             NoammAddons.logger.info("fetching cosmeticPeople")
             WebUtils.getAs<Map<String, CosmeticData>>("https://api.noamm.org/cosmeticPeople.json").onSuccess { data ->
+                TextReplacer.ready = false
                 cosmeticPeople = data.mapKeys { UUID.fromString(it.key) }
                 coroutineScope {
                     val customNames = HashMap<String, String>()
@@ -58,6 +62,8 @@ object Cosmetics: Feature(toggled = true) {
             }.onFailure { cause ->
                 NoammAddons.logger.error("Failed to load cosmetic people", cause)
                 ChatUtils.modMessage("&cFailed to load cosmetic people: ${cause.message}")
+            }.onSuccess {
+                NoammAddons.logger.info("loaded all ${cosmeticPeople.size} cosmetic people")
             }
         }
     }
