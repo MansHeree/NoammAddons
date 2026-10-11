@@ -16,7 +16,15 @@ import kotlinx.serialization.json.jsonObject
 import java.util.*
 import java.util.concurrent.*
 
+import io.ktor.client.call.body
+import io.ktor.client.request.*
+import io.ktor.http.HttpHeaders
+import io.ktor.http.isSuccess
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+
 object ProfileUtils {
+    private const val mowojang = "https://mowojang.matdoes.dev/"
     private val apiCooldowns = ConcurrentHashMap<String, Long>()
 
     private val nameToUuidApis = listOf(
@@ -105,6 +113,28 @@ object ProfileUtils {
             return Result.failure<MojangData>(Exception("$key not found")).also { MojangCache.addFailedToCache(key) }
         }
         return Result.failure(NoammAPI.NoammAPIException.ApiUnavailable("Could not resolve $key"))
+    }
+
+    suspend fun getMojangBatched(uuids: Collection<UUID>): Result<List<MojangData>> = runCatching {
+        val cached = uuids.map { it to MojangCache.getOrNull(it.toString().replace("-", "")) }
+
+        val (hits, misses) = cached.partition { it.second != null }
+        val data = hits.mapNotNull { it.second }
+        if (misses.isEmpty()) return Result.success(data)
+
+        val missingData = run {
+            val response = WebUtils.client.post(mowojang) {
+                header(HttpHeaders.ContentType, "application/json")
+                setBody(buildJsonArray { misses.forEach { add(it.first.toString()) } })
+            }
+
+            if (! response.status.isSuccess() || response.status.value == 204) return@run null
+            val result = response.body<List<MojangData>>()
+            for (r in result) MojangCache.addToCache(r)
+            return@run result
+        }.orEmpty()
+
+        return Result.success(data + missingData)
     }
 
     suspend fun getSecrets(playerName: String): Result<Long> {
