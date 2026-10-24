@@ -70,12 +70,12 @@ dependencies {
     compileOnly("io.github.llamalad7:mixinextras-fabric:0.5.5")
     annotationProcessor("io.github.llamalad7:mixinextras-fabric:0.5.5")
 
-    bundled("io.github.classgraph:classgraph:4.8.195")
+    bundled("io.github.classgraph:classgraph:6.0.0")
     bundled("com.github.Noamm9:datafixer:d60875927e")
     bundled("gg.essential:universalcraft-26.1-fabric:$universalcraft_version") {
         exclude(group = "net.fabricmc", module = "fabric-loader")
     }
-    bundled("io.ktor:ktor-client-cio:$ktor_version")
+    bundled("io.ktor:ktor-client-okhttp-jvm:$ktor_version")
     bundled("io.ktor:ktor-client-content-negotiation-jvm:$ktor_version")
     bundled("io.ktor:ktor-client-encoding:$ktor_version")
     bundled("io.ktor:ktor-serialization-kotlinx-json-jvm:$ktor_version")
