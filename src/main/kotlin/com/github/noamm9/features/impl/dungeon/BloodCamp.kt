@@ -18,6 +18,7 @@ import com.github.noamm9.utils.render.world.Render3D.renderBoxBounds
 import com.github.noamm9.utils.render.world.Render3D.renderLine
 import com.github.noamm9.utils.render.world.Render3D.renderString
 import net.minecraft.network.protocol.game.*
+import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.monster.zombie.Zombie
@@ -33,8 +34,16 @@ object BloodCamp: Feature("Features for Blood Room.") {
     private val boxColor by ColorSetting("Box Color", Color(255, 0, 255)).showIf { bloodCamp.value }
     private val lineColor by ColorSetting("Line Color", Color.CYAN).showIf { bloodCamp.value }
     //#if CHEAT
-    private val triggerBot by ToggleSetting("Triggerbot").withDescription("Left-clicks once per mob when its box turns green while your crosshair is on the box.").showIf { bloodCamp.value }
-    private val clickedMobs = HashSet<ArmorStand>()
+    private val triggerBot by ToggleSetting("Triggerbot").withDescription("Keeps left-clicking a mob's box while it's green and your crosshair is on it, until 2 of your mage beams have fired (or the mob dies).").showIf { bloodCamp.value }
+    private val clickInterval by SliderSetting("Click Interval", 2, 1, 10, 1).withDescription("Ticks between triggerbot clicks.").showIf { bloodCamp.value && triggerBot.value }
+    private val maxClicks by SliderSetting("Max Clicks Per Mob", 10, 1, 40, 1).withDescription("Stops clicking a mob after this many clicks, in case it never dies.").showIf { bloodCamp.value && triggerBot.value }
+    private val clickedMobs = HashMap<ArmorStand, Int>()
+    private var lastTriggerClick = 0L
+    // your own mage beams, counted from firework particles starting at your eyes (same particles MageBeam draws)
+    private var ownBeams = 0
+    private var lastOwnBeamTick = -10L
+    private val beamsAtFirstClick = HashMap<ArmorStand, Int>()
+    private val recentBeamPoints = ArrayDeque<Pair<Vec3, Long>>()
     //#endif
 
     private val killTimer by ToggleSetting("Move Timer").withDescription("Displays a HUD counting down to when the blood mobs are ready to be killed.").section("Alerts")
@@ -134,20 +143,45 @@ object BloodCamp: Feature("Features for Blood Room.") {
             bloodMobs.remove(event.entity)
             //#if CHEAT
             clickedMobs.remove(event.entity)
+            beamsAtFirstClick.remove(event.entity)
             //#endif
         }
 
         //#if CHEAT
+        // receiveCancelled: MageBeam cancels these particles to draw its own beam
+        register<MainThreadPacketReceivedEvent.Pre>(receiveCancelled = true) {
+            if (! bloodCamp.value || ! triggerBot.value || LocationUtils.inBoss) return@register
+            val packet = event.packet as? ClientboundLevelParticlesPacket ?: return@register
+            if (packet.particle.type != ParticleTypes.FIREWORK) return@register
+            val eye = mc.player?.getEyePosition(1f) ?: return@register
+            if (eye.distanceToSqr(packet.x, packet.y, packet.z) > 2.5 * 2.5) return@register
+            // Hypixel sends the same beam twice (exact same points): ignore repeats from the last second
+            val now = DungeonListener.currentTime
+            val point = Vec3(packet.x, packet.y, packet.z)
+            while (recentBeamPoints.firstOrNull()?.let { now - it.second > 20 } == true) recentBeamPoints.removeFirst()
+            if (recentBeamPoints.any { it.first == point }) return@register
+            recentBeamPoints.addLast(point to now)
+            // a beam's points near you arrive together; count one per burst
+            if (now - lastOwnBeamTick > 2) ownBeams++
+            lastOwnBeamTick = now
+        }
+
         register<TickEvent.Start> {
             if (! bloodCamp.value || ! triggerBot.value || LocationUtils.inBoss || mc.screen != null) return@register
             val player = mc.player ?: return@register
             val eye = player.getEyePosition(1f)
             val lookEnd = eye.add(player.getViewVector(1f).scale(64.0))
+            // Server lag can eat a hit, so keep clicking while the box stays green and aimed at, until the mob is gone.
+            if (DungeonListener.currentTime - lastTriggerClick < clickInterval.value) return@register
             val target = bloodMobs.entries.firstOrNull { (entity, data) ->
                 val endVector = data.endVector ?: return@firstOrNull false
-                entity !in clickedMobs && isGreen(data) && endBox(endVector).clip(eye, lookEnd).isPresent
+                val beamsSince = ownBeams - (beamsAtFirstClick[entity] ?: ownBeams)
+                entity.isAlive && beamsSince < 2 && (clickedMobs[entity] ?: 0) < maxClicks.value &&
+                    isGreen(data) && endBox(endVector).clip(eye, lookEnd).isPresent
             } ?: return@register
-            clickedMobs.add(target.key)
+            beamsAtFirstClick.putIfAbsent(target.key, ownBeams)
+            clickedMobs.merge(target.key, 1, Int::plus)
+            lastTriggerClick = DungeonListener.currentTime
             PlayerUtils.leftClick()
         }
         //#endif
@@ -156,6 +190,7 @@ object BloodCamp: Feature("Features for Blood Room.") {
             bloodMobs.clear()
             //#if CHEAT
             clickedMobs.clear()
+            beamsAtFirstClick.clear()
             //#endif
             watcherEntity = null
             firstSpawns = true
