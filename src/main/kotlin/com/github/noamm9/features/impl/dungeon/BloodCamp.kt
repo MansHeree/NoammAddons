@@ -32,6 +32,10 @@ object BloodCamp: Feature("Features for Blood Room.") {
     private val timerColor by ColorSetting("Timer Color", Color.WHITE).showIf { bloodCamp.value }
     private val boxColor by ColorSetting("Box Color", Color(255, 0, 255)).showIf { bloodCamp.value }
     private val lineColor by ColorSetting("Line Color", Color.CYAN).showIf { bloodCamp.value }
+    //#if CHEAT
+    private val triggerBot by ToggleSetting("Triggerbot").withDescription("Left-clicks once per mob when its box turns green while your crosshair is on the box.").showIf { bloodCamp.value }
+    private val clickedMobs = HashSet<ArmorStand>()
+    //#endif
 
     private val killTimer by ToggleSetting("Move Timer").withDescription("Displays a HUD counting down to when the blood mobs are ready to be killed.").section("Alerts")
     private val killTitle by ToggleSetting("Kill Title").withDescription("Displays a Title when the blood mobs are ready to be killed. &bNOTE: Not always accurate, you will get better move times by learning when to kill the mobs yourself.")
@@ -128,10 +132,31 @@ object BloodCamp: Feature("Features for Blood Room.") {
         register<EntityUnloadEvent> {
             if (! bloodCamp.value) return@register
             bloodMobs.remove(event.entity)
+            //#if CHEAT
+            clickedMobs.remove(event.entity)
+            //#endif
         }
+
+        //#if CHEAT
+        register<TickEvent.Start> {
+            if (! bloodCamp.value || ! triggerBot.value || LocationUtils.inBoss || mc.screen != null) return@register
+            val player = mc.player ?: return@register
+            val eye = player.getEyePosition(1f)
+            val lookEnd = eye.add(player.getViewVector(1f).scale(64.0))
+            val target = bloodMobs.entries.firstOrNull { (entity, data) ->
+                val endVector = data.endVector ?: return@firstOrNull false
+                entity !in clickedMobs && isGreen(data) && endBox(endVector).clip(eye, lookEnd).isPresent
+            } ?: return@register
+            clickedMobs.add(target.key)
+            PlayerUtils.leftClick()
+        }
+        //#endif
 
         register<WorldChangeEvent> {
             bloodMobs.clear()
+            //#if CHEAT
+            clickedMobs.clear()
+            //#endif
             watcherEntity = null
             firstSpawns = true
             killTimerEnd = 0L
@@ -140,24 +165,28 @@ object BloodCamp: Feature("Features for Blood Room.") {
         register<RenderWorldEvent> {
             if (! bloodCamp.value) return@register
             if (LocationUtils.inBoss) return@register
-            val boxOffset = Vec3(- 0.5, 1.5, - 0.5)
-
             bloodMobs.forEach { (entity, data) ->
                 val endVector = data.endVector ?: return@forEach
-                val timeTook = DungeonListener.currentTime - data.started
-                val time = (if (data.firstSpawn) 40 else 0) + 38 - timeTook + 0.8
-                val endAABB = aabb(1, 1, 1, 0, 0, 0).move(boxOffset.add(endVector))
+                val time = ticksLeft(data)
+                val endAABB = endBox(endVector)
 
                 var timerText = ((time - 0.8) / 20).toString()
                 timerText = if (decimalPlaces.value > 0) timerText.toFixed(decimalPlaces.value)
                 else ceil(timerText.toDouble()).toInt().toString()
 
-                event.ctx.renderBoxBounds(endAABB, if (ServerUtils.averagePing > time * 50) boxColor.value.invert() else boxColor.value, fill = false, phase = true)
+                event.ctx.renderBoxBounds(endAABB, if (isGreen(data)) boxColor.value.invert() else boxColor.value, fill = false, phase = true)
                 event.ctx.renderLine(entity.renderVec.add(y = 2), endVector.add(y = 2), lineColor.value, phase = true)
                 event.ctx.renderString(timerText, endVector.add(y = 2), color = timerColor.value, scale = 2f, phase = true)
             }
         }
     }
+
+    private val boxOffset = Vec3(- 0.5, 1.5, - 0.5)
+    private fun endBox(endVector: Vec3) = aabb(1, 1, 1, 0, 0, 0).move(boxOffset.add(endVector))
+    private fun ticksLeft(data: BloodEntity) = (if (data.firstSpawn) 40 else 0) + 38 - (DungeonListener.currentTime - data.started) + 0.8
+
+    // The box turns green (inverted colour) once your ping is longer than the time left: click then to hit as it lands.
+    private fun isGreen(data: BloodEntity) = ServerUtils.averagePing > ticksLeft(data) * 50
 
     private val moveTimes = intArrayOf(480, 600, 500, 500, 500, 470, 470, 420)
 
