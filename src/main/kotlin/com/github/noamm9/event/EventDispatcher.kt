@@ -2,6 +2,7 @@ package com.github.noamm9.event
 
 import com.github.noamm9.event.EventBus.register
 import com.github.noamm9.event.impl.*
+import com.github.noamm9.event.priority.EventPriority
 import com.github.noamm9.features.Shortcuts
 import com.github.noamm9.init.types.ISelfInit
 import com.github.noamm9.utils.ChatUtils.unformattedText
@@ -31,7 +32,18 @@ object EventDispatcher: ISelfInit, Shortcuts {
     private var invSlotCount: Int? = 0
     private var invItems: MutableMap<Int, ItemStack>? = null
 
+    private val hiddenChat = ArrayDeque<Pair<String, Long>>()
+
     override fun init() {
+        register<PrintMessageEvent>(EventPriority.HIGHEST) {
+            val now = System.currentTimeMillis()
+            while (hiddenChat.firstOrNull()?.let { now - it.second > 2000 } == true) hiddenChat.removeFirst()
+            val index = hiddenChat.indexOfFirst { it.first == event.unformattedText }
+            if (index < 0) return@register
+            hiddenChat.removeAt(index)
+            event.isCanceled = true
+        }
+
         LevelRenderEvents.COLLECT_SUBMITS.register { context -> EventBus.post(RenderWorldEvent(RenderContext(context))) }
         LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register { context -> RenderBatcher.flush(context) }
 
@@ -50,9 +62,9 @@ object EventDispatcher: ISelfInit, Shortcuts {
             when (val packet = event.packet) {
                 is ClientboundSystemChatPacket -> {
                     if (packet.overlay) return@register
-                    if (EventBus.post(ChatMessageEvent(packet.content))) {
-                        event.isCanceled = true
-                    }
+                    // Hide the chat line rather than dropping the packet: other mods (e.g. quoi's F7 section
+                    // tracking / auto leap) read the same packet after us and must still get the original message.
+                    if (EventBus.post(ChatMessageEvent(packet.content))) hiddenChat.addLast(packet.content.unformattedText to System.currentTimeMillis())
                 }
 
                 is ClientboundSoundPacket -> {
