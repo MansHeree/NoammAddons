@@ -11,17 +11,17 @@ object NumbersSim: SimTerminal(NumberTerminal) {
     override fun setup(): String {
         next = 1
         gridSlots.zip((1 .. gridSlots.size).shuffled()).forEach { (slot, count) ->
-            items[slot] = ItemStack(Items.RED_STAINED_GLASS_PANE, count)
+            items[slot] = ItemStack(Items.STAINED_GLASS_PANE.red(), count)
         }
         return "Click in order!"
     }
 
     override fun click(click: TerminalClick): List<Int> {
         val stack = items[click.slotId] ?: return emptyList()
-        if (stack.item != Items.RED_STAINED_GLASS_PANE || stack.count != next) return emptyList()
+        if (stack.item != Items.STAINED_GLASS_PANE.red() || stack.count != next) return emptyList()
 
         next ++
-        return set(click.slotId, ItemStack(Items.LIME_STAINED_GLASS_PANE, stack.count))
+        return set(click.slotId, ItemStack(Items.STAINED_GLASS_PANE.lime(), stack.count))
     }
 
     override fun isSolved() = next > gridSlots.size

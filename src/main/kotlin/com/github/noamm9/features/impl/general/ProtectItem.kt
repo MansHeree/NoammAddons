@@ -10,7 +10,7 @@ import com.github.noamm9.features.Feature
 import com.github.noamm9.init.types.ICommandProvider
 import com.github.noamm9.mixin.IAbstractContainerScreen
 import com.github.noamm9.ui.notification.NotificationManager
-import com.github.noamm9.utils.ChatUtils
+import com.github.noamm9.utils.*
 import com.github.noamm9.utils.ChatUtils.formattedText
 import com.github.noamm9.utils.ChatUtils.unformattedText
 import com.github.noamm9.utils.dungeons.DungeonListener
@@ -20,11 +20,12 @@ import com.github.noamm9.utils.items.ItemUtils.lore
 import com.github.noamm9.utils.items.ItemUtils.skyblockId
 import com.github.noamm9.utils.location.LocationUtils
 import com.github.noamm9.utils.render.Render2D.drawString
-import gg.essential.universal.UKeyboard
-import gg.essential.universal.UMinecraft
+import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
+import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -37,7 +38,7 @@ object ProtectItem: Feature("Prevents dropping or selling important items via /p
     })
 
     private val protectNotification by ToggleSetting("Protect Notification", true).withDescription("Shows a notification on the bottom right side of the screen when the feature saved your item")
-    private val protectBind by KeybindSetting("Protect Key", UKeyboard.KEY_L).section("Keybind").withDescription("Press while hovering an item in an inventory to protect/unprotect it via UUID.")
+    private val protectBind by KeybindSetting("Protect Key", InputConstants.KEY_L).section("Keybind").withDescription("Press while hovering an item in an inventory to protect/unprotect it via UUID.")
     private val showProtected by ToggleSetting("Show Protected Items").withDescription("Shows protected items in container GUIs with a small indicator.")
     private val protectUUID by ToggleSetting("Protect UUID", true)
     private val protectID by ToggleSetting("Protect Skyblock ID", true)
@@ -56,6 +57,20 @@ object ProtectItem: Feature("Prevents dropping or selling important items via /p
             }
 
             if (stack.isEmpty) return@register
+
+            if (isSalvageMenu(event.screen, stack)) {
+                val protectedStack = menu.slots.filter { it.index < (menu as ChestMenu).rowCount * 9 }.firstOrNull { slot ->
+                    getProtectType(slot.item).let { it != ProtectType.None && it != ProtectType.HypixelBullshit }
+                }?.item ?: return@register
+
+                event.isCanceled = true
+                if (protectNotification.value) NotificationManager.push(
+                    "Salvage Blocked", "${protectedStack.hoverName.formattedText} §fis protected!", 2500L
+                )
+
+                return@register
+            }
+
             val type = getProtectType(stack).takeUnless { it == ProtectType.None } ?: return@register
 
             val isThrowing = event.clickType == ContainerInput.THROW || event.slotId == - 999
@@ -81,7 +96,7 @@ object ProtectItem: Feature("Prevents dropping or selling important items via /p
 
         register<KeyboardEvent.KeyPressed> {
             if (LocationUtils.inDungeon && DungeonListener.dungeonStarted && ! DungeonListener.dungeonEnded) return@register
-            if (UMinecraft.currentScreenObj != null) return@register
+            if (mc.gui.screen() != null) return@register
             if (! mc.options.keyDrop.matches(event.keyEvent)) return@register
 
             if (getProtectType(player.inventory.selectedItem) != ProtectType.None) {
@@ -106,6 +121,7 @@ object ProtectItem: Feature("Prevents dropping or selling important items via /p
 
     override fun CommandBuilder.command() {
         setName("protectitem")
+        requires("Enable $name to protect items.") { enabled }
         runs {
             val heldItem = player.mainHandItem.takeUnless { it.isEmpty }
                 ?: return@runs ChatUtils.modMessage("&cYou need to be holding an item.")
@@ -130,7 +146,7 @@ object ProtectItem: Feature("Prevents dropping or selling important items via /p
         val name = stack.hoverName.unformattedText
         if (protectStarred.value && (data.getInt("upgrade_level").getOrDefault(0) > 0 || name.contains("✪"))) return ProtectType.Starred
         if (protectRarity.value && data.getInt("rarity_upgrades").getOrDefault(0) > 0) return ProtectType.RarityUpgraded
-        if (data.getStringOr("quiver_arrow", "false").toBoolean()) return ProtectType.HypixelBullshit
+        if (data.getStringOr("quiver_arrow", "false").toBoolean() && PlayerUtils.getHotbarSlot(8) != stack) return ProtectType.HypixelBullshit
 
         return ProtectType.None
     }
@@ -144,6 +160,13 @@ object ProtectItem: Feature("Prevents dropping or selling important items via /p
 
             isHopper || hasBuyback
         }
+    }
+
+    private fun isSalvageMenu(screen: Screen, stack: ItemStack): Boolean {
+        val inGui = screen.title.string.equalsOneOf("Salvage Items", "Draconic Sacrifice")
+        val confirmStack = stack.hoverName.unformattedText.equalsOneOf("Salvage Items", "Confirm Salvage", "Draconic Altar")
+
+        return inGui && confirmStack
     }
 
     fun onSlotDraw(context: GuiGraphicsExtractor, stack: ItemStack, x: Int, y: Int) {
@@ -165,8 +188,8 @@ object ProtectItem: Feature("Prevents dropping or selling important items via /p
         val data = data.get()
 
         val (list, id) = when {
-            stack.itemUUID.isNotBlank() -> data.uuids to stack.itemUUID
-            stack.skyblockId.isNotBlank() -> data.ids to stack.skyblockId
+            stack.itemUUID.isNotBlank() -> if (protectUUID.value) data.uuids to stack.itemUUID else return NotificationManager.push("&cProtection Disabled", "Enable ${protectUUID.name} to protect this item.")
+            stack.skyblockId.isNotBlank() -> if (protectID.value) data.ids to stack.skyblockId else return NotificationManager.push("&cProtection Disabled", "Enable ${protectID.name} to protect this item.")
             else -> return NotificationManager.push("Error", "Item has no protectable ID/UUID.")
         }
 

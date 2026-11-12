@@ -8,11 +8,12 @@ import com.github.noamm9.features.impl.general.ItemRarityFeature;
 import com.github.noamm9.features.impl.misc.Camera;
 import com.github.noamm9.features.impl.misc.Tweaks;
 import com.github.noamm9.features.impl.visual.*;
+import com.github.noamm9.utils.ChatUtils;
 import com.github.noamm9.utils.location.LocationUtils;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.Hud;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -21,7 +22,7 @@ import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(Gui.class)
+@Mixin(Hud.class)
 public abstract class MixinGui {
     @Shadow
     @Final
@@ -69,9 +70,9 @@ public abstract class MixinGui {
         }
     }
 
-    @Inject(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;extractSleepOverlay(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V"))
+    @Inject(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Hud;extractSleepOverlay(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V"))
     public void onRenderHud(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo ci) {
-        if (this.minecraft.options.hideGui) return;
+        if (((Hud) (Object) this).isHidden()) return;
         if (this.minecraft.debugEntries.isOverlayVisible()) return;
         EventBus.post(new RenderOverlayEvent(graphics));
 
@@ -93,10 +94,12 @@ public abstract class MixinGui {
         if (Camera.INSTANCE.enabled && Camera.getHidePortalOverlay().getValue()) ci.cancel();
     }
 
+    //#if CHEAT
     @Inject(method = "extractConfusionOverlay", at = @At("HEAD"), cancellable = true)
     public void onRenderConfusionOverlay(GuiGraphicsExtractor graphics, float strength, CallbackInfo ci) {
         if (Camera.INSTANCE.enabled && Camera.getDisableNausea().getValue()) ci.cancel();
     }
+    //#endif
 
     @Inject(method = "extractScoreboardSidebar", at = @At("HEAD"), cancellable = true)
     public void renderScoreboardSidebar(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo ci) {
@@ -106,7 +109,7 @@ public abstract class MixinGui {
     @ModifyVariable(method = "setOverlayMessage", at = @At("HEAD"), argsOnly = true)
     private Component onSetOverlayMessage(Component string) {
         var event = new ActionBarMessageEvent(string);
-        if (EventBus.post(event)) return Component.empty();
+        if (EventBus.post(event) || ChatUtils.INSTANCE.removeFormatting(event.getMessage()).isBlank()) return null;
         return Component.literal(event.getMessage());
     }
 

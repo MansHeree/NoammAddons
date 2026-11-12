@@ -40,7 +40,9 @@ object M7Relics: Feature(name = "M7 Relics", description = "A bunch of M7 Relics
     private val relicLook by ToggleSetting("Relic Look").withDescription("Automatically rotate to the relic cauldron after you pick it up.")
     private val relicLookTime by SliderSetting("Relic Look Time", 150L, 10, 300, 1).showIf { relicLook.value }.withDescription("How fast should the auto rotate (in milliseconds)")
     private val blockWrongRelic by ToggleSetting("Block Wrong Relic").withDescription("Prevents you from placing your relic at the wrong cauldron.")
-    private val relicTriggerbot by ToggleSetting("Relic Triggerbot").withDescription("Automatically picks up the relic when you're aiming at it.")
+    private val relicTriggerbot by ToggleSetting("Relic Pickup Triggerbot").withDescription("Automatically picks up the relic when you're aiming at it.").jsonName("Relic Triggerbot")
+    private val relicPlaceTriggerbot by ToggleSetting("Relic Place Triggerbot").withDescription("Automatically selects hotbar slot 9 and places your relic when you're aiming at its cauldron or the anvil below it within 4.5 blocks.")
+    private val anvil by ToggleSetting("Full Block Anvil").withDescription("Makes the hitbox of the Anvil block be as big as a regular block.")
     private var lastRelicClick = 0L
     //#endif
 
@@ -141,7 +143,7 @@ object M7Relics: Feature(name = "M7 Relics", description = "A bunch of M7 Relics
         //#if CHEAT
         register<TickEvent.Start> {
             if (! relicTriggerbot.value || F7Phase != 5) return@register
-            if (mc.screen != null) return@register
+            if (mc.gui.screen() != null) return@register
             val now = System.currentTimeMillis()
             if (now - lastRelicClick < 200) return@register
             if (player.inventory.getItem(8).hoverName.string.contains("Relic")) return@register
@@ -152,6 +154,21 @@ object M7Relics: Feature(name = "M7 Relics", description = "A bunch of M7 Relics
             if (armorStand.position().distanceTo(player.position()) >= 3) return@register
             if (WitherRelic.entries.any { isEntityAtCauldron(armorStand.position(), it) }) return@register
 
+            PlayerUtils.rightClick()
+            lastRelicClick = now
+        }
+
+        register<TickEvent.Start> {
+            if (! relicPlaceTriggerbot.value || F7Phase != 5) return@register
+            if (mc.gui.screen() != null || DungeonListener.thePlayer?.isDead == true) return@register
+            val now = System.currentTimeMillis()
+            if (now - lastRelicClick < 200) return@register
+            val relic = WitherRelic.fromName(player.inventory.getItem(8).hoverName.string) ?: return@register
+            val looking = PlayerUtils.getSelectionBlock() ?: return@register
+            val cauldron = relic.cauldronPos.toPos()
+            if (looking != cauldron && looking != cauldron.below()) return@register
+
+            PlayerUtils.swapToSlot(8)
             PlayerUtils.rightClick()
             lastRelicClick = now
         }
@@ -178,6 +195,16 @@ object M7Relics: Feature(name = "M7 Relics", description = "A bunch of M7 Relics
         }
         //#endif
     }
+
+    //#if CHEAT
+    @JvmStatic
+    fun isFullBlockAnvil(): Boolean {
+        if (! enabled) return false
+        if (! anvil.value) return false
+        if (F7Phase != 5) return false
+        return true
+    }
+    //#endif
 
     private fun isEntityAtCauldron(pos: Vec3, relic: WitherRelic): Boolean {
         val relicVec2 = vec(relic.coords.first, 0, relic.coords.second)

@@ -1,11 +1,14 @@
 package com.github.noamm9.features.impl.general
 
-import com.github.noamm9.config.types.DropdownSetting
-import com.github.noamm9.config.types.MultiCheckboxSetting
+import com.github.noamm9.compat.frontLine
+import com.github.noamm9.compat.signUpdatePacket
+import com.github.noamm9.config.ConfigManager
+import com.github.noamm9.config.types.*
 import com.github.noamm9.event.impl.ContainerEvent
 import com.github.noamm9.features.Feature
 import com.github.noamm9.init.NetworkLoop
 import com.github.noamm9.mixin.IAbstractSignEditScreen
+import com.github.noamm9.mixin.IGui
 import com.github.noamm9.ui.utils.components.UIButton
 import com.github.noamm9.ui.utils.components.UISearchBox
 import com.github.noamm9.utils.*
@@ -13,7 +16,7 @@ import com.github.noamm9.utils.ChatUtils.unformattedText
 import com.github.noamm9.utils.Utils.send
 import com.github.noamm9.utils.items.ItemUtils.skyblockId
 import com.github.noamm9.utils.render.Render2D.drawCenteredString
-import gg.essential.universal.UKeyboard
+import com.mojang.blaze3d.platform.InputConstants
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
@@ -21,7 +24,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
-import net.minecraft.network.protocol.game.ServerboundSignUpdatePacket
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.ItemLore
 import net.minecraft.world.level.block.Blocks
@@ -31,6 +33,8 @@ import java.awt.Color
 object AuctionPriceInput: Feature("Replaces the sign input with a proper textbox and undercut mode.") {
     private val defaultMode by DropdownSetting("Default mode", 0, listOf("Normal", "Undercut")).withDescription("The default input mode that will be used when you open the menu")
     private val rememberInput by MultiCheckboxSetting("Remember Input", mutableMapOf("Text" to false, "Mode" to false)).withDescription("Toggles for settings on the input menu that should be restored after reopening it")
+    private val rememberTextPerMode by ToggleSetting("Remember Text Per Mode").withDescription("Remembers the text of Normal and Undercut mode separately instead of sharing one, so a value typed in one mode is not restored in the other. Needs Text in Remember Input").showIf { rememberInput["Text"] }
+    private val savedInputs by MapSetting<InputMode, String>("savedInputs").hidden()
 
     private val guiNames = setOf("Create BIN Auction", "Create Auction")
     private val confirmNames = setOf("Confirm BIN Auction", "Confirm Auction")
@@ -41,17 +45,19 @@ object AuctionPriceInput: Feature("Replaces the sign input with a proper textbox
     private var mode: InputMode? = null
     private var input = ""
 
+    private fun separateTexts() = rememberTextPerMode.value && rememberInput["Text"]
+
     override fun init() {
         ScreenEvents.AFTER_INIT.register { _, screen, width, height ->
             if (! enabled) return@register
             if (screen !is AbstractSignEditScreen) return@register
             val stack = item ?: return@register
             val sign = (screen as IAbstractSignEditScreen).getSign() ?: return@register
-            val lines = Array(4) { i -> sign.frontText.getMessage(i, false).string }
+            val lines = Array(4) { i -> sign.frontLine(i) }
 
             if (lines[1] == "^^^^^^^^^^^^^^^" && lines[2] == "Your auction" && lines[3] == "starting bid") mc.execute {
                 // manually setting the screen so the sign gui wont close
-                mc.screen = AuctionInputScreen(sign, lines, stack).apply { init(width, height) }
+                (mc.gui as IGui).setScreenDirect(AuctionInputScreen(sign, lines, stack).apply { init(width, height) })
             }
         }
 
@@ -62,7 +68,7 @@ object AuctionPriceInput: Feature("Replaces the sign input with a proper textbox
         }
 
         register<ContainerEvent.Keyboard> {
-            if (event.key != UKeyboard.KEY_ENTER && event.key != UKeyboard.KEY_NUMPADENTER) return@register
+            if (event.key != InputConstants.KEY_RETURN && event.key != InputConstants.KEY_NUMPADENTER) return@register
             val title = event.screen.title.unformattedText
 
             val (slotId, isValidName) = when (title) {
@@ -72,7 +78,7 @@ object AuctionPriceInput: Feature("Replaces the sign input with a proper textbox
             }
 
             val stack = event.screen.menu.slots.getOrNull(slotId)?.item ?: return@register
-            if (! stack.`is`(Blocks.GREEN_TERRACOTTA.asItem())) return@register
+            if (! stack.`is`(Blocks.DYED_TERRACOTTA.green().asItem())) return@register
             if (! isValidName(stack.hoverName.unformattedText)) return@register
 
             GuiUtils.clickSlot(slotId, GuiUtils.ButtonType.LEFT)
@@ -87,6 +93,7 @@ object AuctionPriceInput: Feature("Replaces the sign input with a proper textbox
     ): Screen(Component.literal("Auction Price Input")) {
 
         private lateinit var inputField: UISearchBox
+        private var loaded = ""
         private var parsedValue: Long? = null
         private var lowestBin = 0L
 
@@ -95,6 +102,10 @@ object AuctionPriceInput: Feature("Replaces the sign input with a proper textbox
 
             if (! rememberInput["Text"]) input = ""
             mode = if (rememberInput["Mode"] && mode != null) mode else InputMode.entries[defaultMode.value]
+            if (separateTexts()) {
+                input = savedInputs[mode !!].orEmpty()
+                loaded = input
+            }
 
             lowestBin = NetworkLoop.getLowestBin(stack.skyblockId) ?: 0L
 
@@ -110,6 +121,7 @@ object AuctionPriceInput: Feature("Replaces the sign input with a proper textbox
 
             inputField.setResponder {
                 input = it
+                if (separateTexts()) savedInputs[mode !!] = it
                 recalculateValue()
             }
 
@@ -123,6 +135,11 @@ object AuctionPriceInput: Feature("Replaces the sign input with a proper textbox
             addRenderableWidget(UIButton(centerX - 100, centerY + 35, 200, 20, getModeText()) { button ->
                 mode = if (mode == InputMode.NORMAL) InputMode.UNDERCUT else InputMode.NORMAL
                 button.message = Component.literal(getModeText())
+                if (separateTexts() && input == loaded) {
+                    input = savedInputs[mode !!].orEmpty()
+                    loaded = input
+                    inputField.value = input
+                }
                 recalculateValue()
             })
         }
@@ -159,7 +176,7 @@ object AuctionPriceInput: Feature("Replaces the sign input with a proper textbox
         }
 
         override fun keyPressed(event: KeyEvent): Boolean {
-            if (event.key() == UKeyboard.KEY_ENTER || event.key() == UKeyboard.KEY_NUMPADENTER) {
+            if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
                 finish()
                 return true
             }
@@ -169,12 +186,12 @@ object AuctionPriceInput: Feature("Replaces the sign input with a proper textbox
         private fun finish() {
             val finalLine0 = parsedValue?.toString() ?: input
 
-            ServerboundSignUpdatePacket(
-                sign.blockPos, true, finalLine0,
-                originalText[1], originalText[2], originalText[3]
+            signUpdatePacket(
+                sign.blockPos, listOf(finalLine0, originalText[1], originalText[2], originalText[3])
             ).send()
 
             onClose()
+            ThreadUtils.async(ConfigManager::save)
         }
 
         private fun recalculateValue() {

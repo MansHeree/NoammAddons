@@ -12,6 +12,7 @@ import com.github.noamm9.utils.dungeons.DungeonPlayer
 import com.github.noamm9.utils.dungeons.enums.DungeonClass
 import com.github.noamm9.utils.dungeons.map.core.*
 import com.github.noamm9.utils.dungeons.map.handlers.*
+import com.github.noamm9.utils.dungeons.map.handlers.MapUpdater.animatedPos
 import com.github.noamm9.utils.dungeons.map.utils.MapUtils
 import com.github.noamm9.utils.equalsOneOf
 import com.github.noamm9.utils.items.ItemUtils.skyblockId
@@ -21,8 +22,6 @@ import com.github.noamm9.utils.render.Render2D.drawCenteredString
 import com.github.noamm9.utils.render.Render2D.drawPlayerHead
 import com.github.noamm9.utils.render.Render2D.drawRect
 import com.github.noamm9.utils.render.Render2D.drawTexture
-import com.github.noamm9.utils.render.RenderHelper.renderVec
-import gg.essential.universal.UGraphics
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.resources.Identifier
 import java.awt.Color
@@ -47,7 +46,7 @@ object MapRenderer: HudElement() {
         renderBackground(ctx)
         ctx.pose().translate(startX, startY)
 
-        if (example) {
+        if (example && ! LocationUtils.inDungeon) {
             ctx.renderRooms(MapPreview.tiles, MapPreview.CONNECTOR_SIZE, true)
             ctx.renderText(MapPreview.rooms, MapPreview.CONNECTOR_SIZE, MapUtils.mapRoomSize / 2, true)
         }
@@ -58,7 +57,7 @@ object MapRenderer: HudElement() {
         }
 
         ctx.pose().translate(- startX, - startY)
-        if (example) MapPreview.players.forEachIndexed { i, player -> ctx.drawPlayerHead(player, isSelf = i == 0) }
+        if (example && ! LocationUtils.inDungeon) MapPreview.players.forEachIndexed { i, player -> ctx.drawPlayerHead(player, isSelf = i == 0) }
         else ctx.renderPlayerHeads()
         if (extraInfo) renderExtraInfo(ctx, example)
 
@@ -242,8 +241,8 @@ object MapRenderer: HudElement() {
                         unq.updateBounds(roomSize, gapSize)
                         val secretsText = if (showSecrets) "${unq.foundSecrets}/${roomTile.data.secrets}" else ""
                         val maxLineW = unq.updateTextScale(1f, showSecrets, secretsText)
-                        var totalH = unq.cacheSplitName.size * UGraphics.getFontHeight().toFloat()
-                        if (showSecrets) totalH += UGraphics.getFontHeight()
+                        var totalH = unq.cacheSplitName.size * mc.font.lineHeight.toFloat()
+                        if (showSecrets) totalH += mc.font.lineHeight
 
                         if (maxLineW > 0 && totalH > 0) {
                             val sW = unq.cachedMaxWidth / maxLineW
@@ -253,7 +252,7 @@ object MapRenderer: HudElement() {
                     }
 
                     val totalLines = unq.cacheSplitName.size + (if (showSecrets) 1 else 0)
-                    val totalH = totalLines * UGraphics.getFontHeight() * scale
+                    val totalH = totalLines * mc.font.lineHeight * scale
 
                     var currentY = cY - totalH / 2
 
@@ -271,7 +270,7 @@ object MapRenderer: HudElement() {
                 1 -> drawCenteredString(
                     if (roomTile.data.secrets == 0) "0" else "${unq.foundSecrets}/${roomTile.data.secrets}",
                     cX,
-                    cY - UGraphics.getFontHeight() / 2,
+                    cY - mc.font.lineHeight / 2,
                     color,
                     MapConfig.textScale.value
                 )
@@ -318,15 +317,7 @@ object MapRenderer: HudElement() {
     }
 
     private fun GuiGraphicsExtractor.drawPlayerHead(teammate: DungeonPlayer, isSelf: Boolean = teammate == DungeonListener.thePlayer) {
-        val entity = teammate.entity
-
-        val (x, z, yaw) = if (entity == null || ! entity.isAlive) {
-            Triple(teammate.mapX, teammate.mapZ, teammate.yaw)
-        }
-        else {
-            val (mx, mz) = MapUtils.coordsToMap(entity.renderVec)
-            Triple(mx, mz, entity.yRot)
-        }
+        val (x, z, yaw) = teammate.animatedPos()
 
         val borderColor = if (MapConfig.mapPlayerHeadColorClassBased.value) teammate.clazz.color
         else MapConfig.mapPlayerHeadColor.value

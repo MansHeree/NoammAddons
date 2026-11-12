@@ -13,7 +13,6 @@ import com.github.noamm9.utils.dungeons.DungeonListener
 import com.github.noamm9.utils.dungeons.enums.DungeonClass
 import com.github.noamm9.utils.items.ItemUtils.skyblockId
 import com.github.noamm9.utils.location.LocationUtils
-import gg.essential.universal.UMinecraft
 
 object AutoGFS: Feature("Automatically refills dungeon items from your sacks using /gfs while in dungeons.") {
     private val delay by SliderSetting("Check Delay", 20.0, 5.0, 60.0, 1.0, "s").withDescription("How often to check for refills.")
@@ -27,7 +26,7 @@ object AutoGFS: Feature("Automatically refills dungeon items from your sacks usi
     private val pyTwilight by ToggleSetting("Refill after lightning", true).section("Twilight").showIf { refillTwilight.value }
     private val coreTwilight by ToggleSetting("Refill in Core").showIf { refillTwilight.value }
     private val p5Twilight by ToggleSetting("Refill after M7 relics", true).showIf { refillTwilight.value }
-    private val twilightAmount by SliderSetting("Twilight Amount", 8, 4, 8, 1).withDescription("The amount of Twilight you want the auto to pull out of sacks").showIf { (p5Twilight.value || pyTwilight.value) && refillTwilight.value }
+    private val twilightAmount by SliderSetting("Twilight Amount", 8, 4, 32, 1).withDescription("The amount of Twilight you want the auto to pull out of sacks").showIf { (p5Twilight.value || pyTwilight.value) && refillTwilight.value }
 
     private val p5Message = Regex("^\\[BOSS] Wither King: I no longer wish to fight, but I know that will not stop you\\.$")
     private val pyMessage1 = Regex("^\\[BOSS] Storm: (ENERGY HEED MY CALL|THUNDER LET ME BE YOUR CATALYST)!$")
@@ -72,7 +71,7 @@ object AutoGFS: Feature("Automatically refills dungeon items from your sacks usi
 
     private fun refill() {
         if (! enabled || ! LocationUtils.inDungeon) return
-        if (UMinecraft.currentScreenObj != null) return
+        if (mc.gui.screen() != null) return
         if (DungeonListener.thePlayer?.isDead == true) return
 
         var pearlCount = 0

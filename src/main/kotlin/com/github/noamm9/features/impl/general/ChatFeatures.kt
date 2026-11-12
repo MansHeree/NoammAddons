@@ -14,19 +14,18 @@ import com.github.noamm9.ui.notification.NotificationManager
 import com.github.noamm9.utils.*
 import com.github.noamm9.utils.ChatUtils.removeFormatting
 import com.github.noamm9.utils.Utils.send
+import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.brigadier.arguments.StringArgumentType
-import gg.essential.universal.UKeyboard
-import gg.essential.universal.UMinecraft
 import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.screens.ChatScreen
 import net.minecraft.client.multiplayer.chat.GuiMessage
 import net.minecraft.network.chat.*
 import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket
-import org.lwjgl.glfw.GLFW
 
 object ChatFeatures: Feature(jsonName = "Chat", description = "Useful tweaks for the chat such as Ctrl + Click to copy messages."), ICommandProvider {
     private val ctrlClickToCopy by ToggleSetting("Ctrl Click to Copy", true).withDescription("Ctrl + Left Click a message to copy it to your clipboard.")
     private val removeUselessMessages by ToggleSetting("Remove useless messages", true).withDescription("Removes a lot of useless messages from the chat.")
+    private val explosiveShotDamage by ToggleSetting("Explosive Shot Damage", true).withDescription("Shows the damage per enemy dealt by your Explosive Shot.")
     private val chatEmoji by ToggleSetting("Chat Emoji", true).withDescription("Lets you use [MVP++] emojis in chat")
 
     //#if CHEAT
@@ -84,10 +83,10 @@ object ChatFeatures: Feature(jsonName = "Chat", description = "Useful tweaks for
     override fun init() {
         register<MouseClickEvent> {
             if (! ctrlClickToCopy.value) return@register
-            if (UMinecraft.currentScreenObj !is ChatScreen) return@register
-            if (event.button != 0) return@register
-            if (event.action != GLFW.GLFW_PRESS) return@register
-            if (! UKeyboard.isCtrlKeyDown()) return@register
+            if (mc.gui.screen() !is ChatScreen) return@register
+            if (event.button != InputConstants.MOUSE_BUTTON_LEFT) return@register
+            if (event.action != InputConstants.PRESS) return@register
+            if (! mc.hasControlDown()) return@register
             val message = getHoveredMsg().takeUnless(String::isBlank) ?: return@register
 
             NotificationManager.push("Message copied to clipboard", message)
@@ -96,7 +95,7 @@ object ChatFeatures: Feature(jsonName = "Chat", description = "Useful tweaks for
         }
 
         register<ChatMessageEvent> {
-            if (! removeUselessMessages.value) return@register
+            if (! explosiveShotDamage.value) return@register
             val (sHits, _, fDamage) = explosiveShotRegex.find(event.unformattedText)?.destructured ?: return@register
             val hits = sHits.toIntOrNull() ?: return@register
             val totalDamage = fDamage.replace(",", "").toDoubleOrNull() ?: return@register
@@ -145,7 +144,7 @@ object ChatFeatures: Feature(jsonName = "Chat", description = "Useful tweaks for
     }
 
     private fun getHoveredMsg(): String {
-        val chatHud = (UMinecraft.getChatGUI() as? IChatComponent) ?: return ""
+        val chatHud = (mc.gui.hud.chat as? IChatComponent) ?: return ""
         val i = chatHud.getLineIndex().takeUnless { it < 0 || it >= chatHud.visibleMessages.size } ?: return ""
 
         val lines = ArrayList<GuiMessage.Line>()
@@ -168,7 +167,7 @@ object ChatFeatures: Feature(jsonName = "Chat", description = "Useful tweaks for
             line.content().accept { _, style, codePoint ->
                 if (style != lastStyle) {
                     style.color?.let { textColor ->
-                        ChatFormatting.entries.firstOrNull { it.isColor && it.color == textColor.value }?.let {
+                        ChatFormatting.entries.firstOrNull { TextColor.fromLegacyFormat(it)?.value == textColor.value }?.let {
                             builder.append(it)
                         }
                     }

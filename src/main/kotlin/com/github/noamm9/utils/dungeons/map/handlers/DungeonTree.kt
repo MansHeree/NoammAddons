@@ -3,9 +3,7 @@ package com.github.noamm9.utils.dungeons.map.handlers
 import com.github.noamm9.event.EventBus
 import com.github.noamm9.event.impl.WorldChangeEvent
 import com.github.noamm9.init.types.ISelfInit
-import com.github.noamm9.utils.dungeons.map.core.DoorTile
-import com.github.noamm9.utils.dungeons.map.core.RoomType
-import com.github.noamm9.utils.dungeons.map.core.UniqueRoom
+import com.github.noamm9.utils.dungeons.map.core.*
 import com.github.noamm9.utils.dungeons.map.utils.ScanUtils
 import com.github.noamm9.utils.equalsOneOf
 
@@ -44,6 +42,18 @@ object DungeonTree: ISelfInit {
         val (r1, r2) = rooms
 
         return (r1 == fRoom && r2 == nextRoom) || (r1 == nextRoom && r2 == fRoom)
+    }
+
+    fun isFairyEntrance(door: DoorTile): Boolean {
+        getBloodRush()
+
+        val fRoom = fairyRoom ?: return false
+        val prevRoom = roomBeforeFairy ?: return false
+
+        val rooms = door.roomTiles.mapNotNull { it.uniqueRoom }
+        if (rooms.size != 2) return false
+
+        return fRoom in rooms && prevRoom in rooms
     }
 
     fun getBloodRush(): List<UniqueRoom> = bloodRushCache ?: run {

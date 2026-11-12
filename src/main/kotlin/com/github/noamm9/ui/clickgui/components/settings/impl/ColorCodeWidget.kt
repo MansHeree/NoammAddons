@@ -1,17 +1,20 @@
 package com.github.noamm9.ui.clickgui.components.settings.impl
 
+import com.mojang.blaze3d.platform.InputConstants
+
 import com.github.noamm9.config.types.ColorCodeSetting
 import com.github.noamm9.ui.clickgui.components.settings.Style
 import com.github.noamm9.ui.clickgui.components.settings.Widget
 import com.github.noamm9.ui.utils.Animation
+import com.github.noamm9.utils.ColorUtils.toColor
 import com.github.noamm9.utils.render.Render2D.drawBorder
 import com.github.noamm9.utils.render.Render2D.drawRect
 import com.github.noamm9.utils.render.Render2D.drawString
 import com.github.noamm9.utils.render.Render2D.scissor
-import gg.essential.universal.ChatColor
+import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.GuiGraphicsExtractor
 
-class ColorCodeWidget(config: ColorCodeSetting): Widget<ChatColor>(config) {
+class ColorCodeWidget(config: ColorCodeSetting): Widget<ChatFormatting>(config) {
     private var expanded = false
     private val openAnim = Animation(250)
     private val hoverAnim = Animation(200)
@@ -22,8 +25,8 @@ class ColorCodeWidget(config: ColorCodeSetting): Widget<ChatColor>(config) {
 
     override val height get() = 20 + (openAnim.value * 48).toInt()
 
-    private fun swatchColor(format: ChatColor) = format.color ?: ChatColor.WHITE.color !!
-    private fun prettyName(format: ChatColor) = format.name.split('_').joinToString(" ") { it.lowercase().replaceFirstChar(Char::uppercase) }
+    private fun swatchColor(format: ChatFormatting) = format.toColor()
+    private fun prettyName(format: ChatFormatting) = format.name.split('_').joinToString(" ") { it.lowercase().replaceFirstChar(Char::uppercase) }
 
     override fun draw(ctx: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
         val isHovered = mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + 20
@@ -67,7 +70,7 @@ class ColorCodeWidget(config: ColorCodeSetting): Widget<ChatColor>(config) {
 
     override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
         if (mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + 20) {
-            if (button == 0) {
+            if (button == InputConstants.MOUSE_BUTTON_LEFT) {
                 expanded = ! expanded
                 Style.playClickSound(1f)
                 return true

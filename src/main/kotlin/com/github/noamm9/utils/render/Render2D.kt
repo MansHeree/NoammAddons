@@ -5,6 +5,8 @@ import com.github.noamm9.event.EventBus.register
 import com.github.noamm9.event.impl.RenderOverlayEvent
 import com.github.noamm9.init.types.ISelfInit
 import com.github.noamm9.utils.ChatUtils.addColor
+import com.github.noamm9.utils.ColorUtils
+import com.github.noamm9.utils.ColorUtils.withAlpha
 import com.github.noamm9.utils.NumbersUtils.minus
 import com.github.noamm9.utils.NumbersUtils.plus
 import com.github.noamm9.utils.NumbersUtils.times
@@ -15,15 +17,32 @@ import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState
+import net.minecraft.locale.Language
+import net.minecraft.network.chat.FormattedText
 import net.minecraft.resources.Identifier
+import net.minecraft.util.FormattedCharSequence
 import net.minecraft.world.inventory.Slot
 import org.joml.Matrix3x2f
 import java.awt.Color
 import kotlin.math.*
 
-
 object Render2D: ISelfInit {
     private val slotHighlights = mutableMapOf<Long, Int>()
+
+    private var visualOrderLanguage: Language? = null
+    private val visualOrderCache = object: LinkedHashMap<String, FormattedCharSequence>(512, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FormattedCharSequence>) = size > 512
+    }
+
+    fun String.visualOrder(): FormattedCharSequence {
+        val language = Language.getInstance()
+        if (language !== visualOrderLanguage) {
+            visualOrderCache.clear()
+            visualOrderLanguage = language
+        }
+
+        return visualOrderCache.getOrPut(this) { language.getVisualOrder(FormattedText.of(addColor())) }
+    }
 
     override fun init() {
         register<RenderOverlayEvent> { slotHighlights.clear() }
@@ -100,9 +119,10 @@ object Render2D: ISelfInit {
         pose().pushMatrix()
         pose().translate(fx, fy)
         if (fScale != 1f) pose().scale(fScale, fScale)
-        text(mc.font, str.addColor(), 0, 0, color.rgb, shadow)
+        text(mc.font, str.visualOrder(), 0, 0, color.rgb, shadow)
         pose().popMatrix()
     }
+
 
     fun GuiGraphicsExtractor.drawCenteredString(str: String, x: Number, y: Number, color: Color = Color.WHITE, scale: Number = 1, shadow: Boolean = true) {
         val fScale = scale.toFloat()
@@ -205,5 +225,29 @@ object Render2D: ISelfInit {
                 diameter, diameter
             ).transformMaxBounds(pose)
         })
+    }
+
+    fun GuiGraphicsExtractor.drawRainbowBorder(x: Float, y: Float, width: Float, height: Float, speed: Double, alpha: Int) {
+        val time = System.currentTimeMillis() * speed
+        val perimeter = 2f * (width + height)
+
+        fun colorAt(distance: Float) = ColorUtils.chromaColor(time, period = 5000.0, offset = distance / perimeter).withAlpha(alpha)
+
+        fun edge(ex: Float, ey: Float, length: Float, start: Float, direction: Float, horizontal: Boolean) {
+            repeat(ceil(length / 4f).toInt()) { index ->
+                val offset = index * 4f
+                val size = minOf(4f, length - offset)
+                val first = colorAt(start + direction * offset)
+                val second = colorAt(start + direction * (offset + size))
+
+                if (horizontal) drawHorizontalGradient(ex + offset, ey, size, 1f, first, second)
+                else drawVerticalGradient(ex, ey + offset, 1f, size, first, second)
+            }
+        }
+
+        edge(x, y, width, 0f, 1f, true)
+        edge(x + width - 1f, y + 1f, height - 2f, width + 1f, 1f, false)
+        edge(x, y + height - 1f, width, 2f * width + height, - 1f, true)
+        edge(x, y + 1f, height - 2f, perimeter - 1f, - 1f, false)
     }
 }

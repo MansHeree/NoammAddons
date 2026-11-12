@@ -80,7 +80,7 @@ class TerminalSimScreen(private val sim: SimTerminal): Screen(Component.literal(
         TerminalSolver.playClickSound()
 
         ThreadUtils.scheduledTask(1) {
-            if (mc.screen !== this) return@scheduledTask
+            if (mc.gui.screen() !== this) return@scheduledTask
             sync(sim.click(click))
         }
     }
@@ -91,18 +91,16 @@ class TerminalSimScreen(private val sim: SimTerminal): Screen(Component.literal(
             if (terminal !is MelodyTerminal) clickedSlots.forEach(terminal::predict)
         }
 
-        if (! sim.isSolved()) return
+        if (! (sim.isSolved() || (terminal !is MelodyTerminal && terminal.solution.isEmpty()))) return
         val seconds = (System.currentTimeMillis() - openTime) / 1000.0
         ChatUtils.modMessage("§a${terminal.displayName} §7completed in §f${seconds.toFixed(2)}s")
         GuiUtils.setScreen(
-            if (TerminalSolver.simAutoNext.value) TerminalSimScreen(SimTerminal.all.random())
+            if (TerminalSolver.simAutoNext.value) TerminalSimScreen(
+                if (TerminalSimSelectorScreen.clickedRandom) SimTerminal.all.random() else sim
+            )
             else TerminalSimSelectorScreen()
         )
     }
 
-    fun isFirstClickDelay(): Boolean {
-        var delay = TerminalSolver.fcDelay.value
-        if (terminal is MelodyTerminal && delay != 0) delay += 3
-        return System.currentTimeMillis() - openTime < delay * 50
-    }
+    fun isFirstClickDelay() = System.currentTimeMillis() - openTime < TerminalSolver.fcDelay.random()
 }

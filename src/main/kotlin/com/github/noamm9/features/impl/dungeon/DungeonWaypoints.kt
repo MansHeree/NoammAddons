@@ -5,6 +5,7 @@ import com.github.noamm9.config.PogObject
 import com.github.noamm9.config.types.*
 import com.github.noamm9.event.impl.*
 import com.github.noamm9.features.Feature
+import com.github.noamm9.features.IFeatureWindow
 import com.github.noamm9.init.types.ICommandProvider
 import com.github.noamm9.ui.gui.DungeonWaypointScreen
 import com.github.noamm9.utils.*
@@ -20,8 +21,7 @@ import net.minecraft.world.level.block.Blocks
 import java.awt.Color
 import java.util.concurrent.*
 
-
-object DungeonWaypoints: Feature("Add a custom waypoint with /ndw add while looking at a block"), ICommandProvider {
+object DungeonWaypoints: Feature("Add a custom waypoint with /ndw add while looking at a block"), ICommandProvider, IFeatureWindow {
     private val secretWaypoints by ToggleSetting("Secret Waypoints").section("Secret Waypoints")
     private val mode by DropdownSetting("Mode", 0, listOf("Fill", "Outline", "Filled Outline")).showIf { secretWaypoints.value }
     private val phase by ToggleSetting("See Through Walls", true).showIf { secretWaypoints.value }
@@ -33,12 +33,14 @@ object DungeonWaypoints: Feature("Add a custom waypoint with /ndw add while look
     private val batWaypoints by ToggleSetting("Bat Waypoints", true).showIf { secretWaypoints.value }
     private val essenceWaypoints by ToggleSetting("Essence Waypoints", true).showIf { secretWaypoints.value }
     private val keyWaypoints by ToggleSetting("Redstone Key Waypoints", true).showIf { secretWaypoints.value }
+    private val leverWaypoints by ToggleSetting("Lever Waypoints", true).showIf { secretWaypoints.value }
 
     private val chestColor by ColorSetting("Chest Color", Color.MAGENTA, false).showIf { chestWaypoints.value && secretWaypoints.value }.section("Colors")
     private val itemColor by ColorSetting("Item Color", Utils.favoriteColor, false).showIf { itemWaypoints.value && secretWaypoints.value }
     private val batColor by ColorSetting("Bat Color", Color.GREEN, false).showIf { batWaypoints.value && secretWaypoints.value }
     private val essenceColor by ColorSetting("Essence Color", Color.BLACK, false).showIf { essenceWaypoints.value && secretWaypoints.value }
     private val keyColor by ColorSetting("Redstone Key Color", Color.RED, false).showIf { keyWaypoints.value && secretWaypoints.value }
+    private val leverColor by ColorSetting("Lever Color", Color.YELLOW, false).showIf { leverWaypoints.value && secretWaypoints.value }
 
     private val storage = PogObject("dungeonWaypoints", mutableMapOf<String, MutableSet<DungeonWaypoint>>())
     private val roomWaypoints = ConcurrentHashMap<UniqueRoom, MutableSet<DungeonWaypoint>>()
@@ -61,7 +63,6 @@ object DungeonWaypoints: Feature("Add a custom waypoint with /ndw add while look
 
         register<DungeonEvent.SecretEvent> {
             if (! secretWaypoints.value) return@register
-            if (event.type == SecretType.LEVER) return@register
             val room = ScanUtils.currentRoom ?: return@register
             val secrets = room.secretCoords[event.type] ?: return@register
 
@@ -114,13 +115,13 @@ object DungeonWaypoints: Feature("Add a custom waypoint with /ndw add while look
                     if (pos in done) continue
 
                     if (type == SecretType.REDSTONE_KEY && WorldUtils.getBlockAt(pos) != Blocks.PLAYER_HEAD) continue
-                    event.ctx.renderBlock(
-                        pos, type.color().withAlpha((opacity.value * 2.55).toInt()),
-                        mode.value.equalsOneOf(1, 2),
-                        mode.value.equalsOneOf(0, 2),
-                        phase = phase.value,
-                        lineWidth = lineWidth.value
-                    )
+
+                    val fill = mode.value.equalsOneOf(0, 2)
+                    val outline = mode.value.equalsOneOf(1, 2)
+                    val alpha = if (fill) opacity.value / 100f else 1f
+                    val color = type.color().withAlpha(alpha)
+
+                    event.ctx.renderBlock(pos, color, outline, fill, phase.value, lineWidth.value)
                 }
             }
         }
@@ -249,7 +250,7 @@ object DungeonWaypoints: Feature("Add a custom waypoint with /ndw add while look
         SecretType.BAT -> batWaypoints.value
         SecretType.WITHER_ESSENCE -> essenceWaypoints.value
         SecretType.REDSTONE_KEY -> keyWaypoints.value
-        SecretType.LEVER -> false
+        SecretType.LEVER -> leverWaypoints.value
     }
 
     private fun SecretType.color() = when (this) {
@@ -258,7 +259,7 @@ object DungeonWaypoints: Feature("Add a custom waypoint with /ndw add while look
         SecretType.CHEST -> chestColor
         SecretType.ITEM -> itemColor
         SecretType.BAT -> batColor
-        else -> chestColor
+        SecretType.LEVER -> leverColor
     }.value
 
     private fun RoomInfo.waypoints() = run { roomWaypoints[room ?: return@run bossWaypoints] }

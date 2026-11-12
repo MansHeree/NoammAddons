@@ -1,14 +1,19 @@
 package com.github.noamm9.features.impl.dungeon
 
+import com.github.noamm9.NoammAddons
+import com.github.noamm9.compat.decodePosition
+import com.github.noamm9.compat.hasHorizontalMove
 import com.github.noamm9.config.types.*
 import com.github.noamm9.event.impl.*
 import com.github.noamm9.features.Feature
+import com.github.noamm9.features.IFeatureWindow
 import com.github.noamm9.utils.*
 import com.github.noamm9.utils.ColorUtils.invert
 import com.github.noamm9.utils.MathUtils.aabb
 import com.github.noamm9.utils.MathUtils.add
 import com.github.noamm9.utils.NumbersUtils.toFixed
 import com.github.noamm9.utils.dungeons.DungeonListener
+import com.github.noamm9.utils.dungeons.enums.DungeonClass
 import com.github.noamm9.utils.items.ItemUtils
 import com.github.noamm9.utils.location.LocationUtils
 import com.github.noamm9.utils.render.Render2D.drawCenteredString
@@ -18,7 +23,6 @@ import com.github.noamm9.utils.render.world.Render3D.renderBoxBounds
 import com.github.noamm9.utils.render.world.Render3D.renderLine
 import com.github.noamm9.utils.render.world.Render3D.renderString
 import net.minecraft.network.protocol.game.*
-import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.monster.zombie.Zombie
@@ -27,32 +31,29 @@ import net.minecraft.world.phys.Vec3
 import java.awt.Color
 import kotlin.math.ceil
 
-object BloodCamp: Feature("Features for Blood Room.") {
+object BloodCamp: Feature("Features for Blood Room."), IFeatureWindow {
     private val bloodCamp by ToggleSetting("Blood Camp Helper", true).section("Blood Camp Helper")
     private val decimalPlaces by SliderSetting("Decimal Places", 1, 0, 2, 1).showIf { bloodCamp.value }.withDescription("The number of decimal places shown on blood mob timers")
     private val timerColor by ColorSetting("Timer Color", Color.WHITE).showIf { bloodCamp.value }
     private val boxColor by ColorSetting("Box Color", Color(255, 0, 255)).showIf { bloodCamp.value }
     private val lineColor by ColorSetting("Line Color", Color.CYAN).showIf { bloodCamp.value }
-    //#if CHEAT
-    private val triggerBot by ToggleSetting("Triggerbot").withDescription("Keeps left-clicking a mob's box while it's green and your crosshair is on it, until 2 of your mage beams have fired (or the mob dies).").showIf { bloodCamp.value }
-    private val clickInterval by SliderSetting("Click Interval", 2, 1, 10, 1).withDescription("Ticks between triggerbot clicks.").showIf { bloodCamp.value && triggerBot.value }
-    private val maxClicks by SliderSetting("Max Clicks Per Mob", 10, 1, 40, 1).withDescription("Stops clicking a mob after this many clicks, in case it never dies.").showIf { bloodCamp.value && triggerBot.value }
-    private val clickedMobs = HashMap<ArmorStand, Int>()
-    private var lastTriggerClick = 0L
-    // your own mage beams, counted from firework particles starting at your eyes (same particles MageBeam draws)
-    private var ownBeams = 0
-    private var lastOwnBeamTick = -10L
-    private val beamsAtFirstClick = HashMap<ArmorStand, Int>()
-    private val recentBeamPoints = ArrayDeque<Pair<Vec3, Long>>()
-    //#endif
 
     private val killTimer by ToggleSetting("Move Timer").withDescription("Displays a HUD counting down to when the blood mobs are ready to be killed.").section("Alerts")
     private val killTitle by ToggleSetting("Kill Title").withDescription("Displays a Title when the blood mobs are ready to be killed. &bNOTE: Not always accurate, you will get better move times by learning when to kill the mobs yourself.")
+    private val mageOnly by ToggleSetting("Mage Only").withDescription("Only shows the Move Timer and Kill Title when playing Mage.").showIf { killTimer.value || killTitle.value }
+
+    //#if CHEAT
+    private val bloodTb by ToggleSetting("Blood Mobs Triggerbot").withDescription("Automatically clicks when a blood mob's timer reaches 0 while you are looking at its box.").section("Triggerbot").showIf { bloodCamp.value }
+    private val rotate by ToggleSetting("Snap to center").withDescription("Flicks to the center of the bloodcamp box before clicking. &lother &lplayers &lwont &lsee &lthe &lflick&r").showIf { bloodTb.value }
+    private val clickType by DropdownSetting("Click Type", 0, listOf("Left Click", "Right Click")).showIf { bloodTb.value }
+    private val pingCompensation by ToggleSetting("Ping Compensation").withDescription("Clicks earlier based on your ping so the click reaches the server when the timer ends.").showIf { bloodTb.value }
+    //#endif
 
     private val bloodMobs = HashMap<ArmorStand, BloodEntity>()
     private var watcherEntity: Zombie? = null
     private var firstSpawns = true
     private var killTimerEnd = 0L
+    private val shouldShowAlerts get() = ! mageOnly.value || DungeonListener.thePlayer?.clazz == DungeonClass.Mage
 
     private data class BloodEntity(
         var startVec: Vec3,
@@ -62,13 +63,14 @@ object BloodCamp: Feature("Features for Blood Room.") {
         var lastPosition: Vec3 = startVec,
         var currentVector: Vec3 = startVec,
         var endVector: Vec3? = null,
+        var tbClicked: Boolean = false,
     )
 
     override fun init() {
         hudElement(
             "BloodCamp-MoveTimer",
             killTimer::value,
-            { killTimerEnd - DungeonListener.currentTime > 0 },
+            { shouldShowAlerts && killTimerEnd - DungeonListener.currentTime > 0 },
             centered = { true }
         ) { ctx, example ->
             val timeLeft = if (example) 420 else killTimerEnd - DungeonListener.currentTime
@@ -87,7 +89,7 @@ object BloodCamp: Feature("Features for Blood Room.") {
             val moveTicks = moveTimes[LocationUtils.dungeonFloorNumber !!]
             if (killTimer.value) killTimerEnd = DungeonListener.currentTime + moveTicks
             if (killTitle.value) ThreadUtils.scheduledTaskServer(moveTicks) {
-                ChatUtils.showTitle("&c&lKill Mobs")
+                if (shouldShowAlerts) ChatUtils.showTitle("&c&lKill Mobs")
             }
         }
 
@@ -111,17 +113,13 @@ object BloodCamp: Feature("Features for Blood Room.") {
             if (! bloodCamp.value) return@register
             if (LocationUtils.inBoss) return@register
             val packet = event.packet as? ClientboundMoveEntityPacket ?: return@register
-            if (packet.xa == 0.toShort() && packet.ya == 0.toShort() && packet.za == 0.toShort()) return@register
+            if (! packet.hasHorizontalMove()) return@register
             val entity = packet.getEntity(level) as? ArmorStand ?: return@register
             if (watcherEntity?.let { it.distanceToSqr(entity) <= 400 } != true) return@register
             val item = entity.getItemBySlot(EquipmentSlot.HEAD).takeIf { it.`is`(Items.PLAYER_HEAD) } ?: return@register
             if (ItemUtils.getSkullTexture(item) !in mobSkulls) return@register
 
-            val packetVec = Vec3(
-                entity.x + (packet.xa / 4096),
-                entity.y + (packet.ya / 4096),
-                entity.z + (packet.za / 4096)
-            )
+            val packetVec = packet.decodePosition(entity)
 
             val data = bloodMobs.getOrPut(entity) {
                 BloodEntity(packetVec, DungeonListener.currentTime, firstSpawns)
@@ -138,60 +136,40 @@ object BloodCamp: Feature("Features for Blood Room.") {
             data.endVector = endpoint
         }
 
-        register<EntityUnloadEvent> {
-            if (! bloodCamp.value) return@register
-            bloodMobs.remove(event.entity)
-            //#if CHEAT
-            clickedMobs.remove(event.entity)
-            beamsAtFirstClick.remove(event.entity)
-            //#endif
-        }
-
         //#if CHEAT
-        // receiveCancelled: MageBeam cancels these particles to draw its own beam
-        register<MainThreadPacketReceivedEvent.Pre>(receiveCancelled = true) {
-            if (! bloodCamp.value || ! triggerBot.value || LocationUtils.inBoss) return@register
-            val packet = event.packet as? ClientboundLevelParticlesPacket ?: return@register
-            if (packet.particle.type != ParticleTypes.FIREWORK) return@register
-            val eye = mc.player?.getEyePosition(1f) ?: return@register
-            if (eye.distanceToSqr(packet.x, packet.y, packet.z) > 2.5 * 2.5) return@register
-            // Hypixel sends the same beam twice (exact same points): ignore repeats from the last second
-            val now = DungeonListener.currentTime
-            val point = Vec3(packet.x, packet.y, packet.z)
-            while (recentBeamPoints.firstOrNull()?.let { now - it.second > 20 } == true) recentBeamPoints.removeFirst()
-            if (recentBeamPoints.any { it.first == point }) return@register
-            recentBeamPoints.addLast(point to now)
-            // a beam's points near you arrive together; count one per burst
-            if (now - lastOwnBeamTick > 2) ownBeams++
-            lastOwnBeamTick = now
-        }
+        register<TickEvent.Server> {
+            if (! bloodTb.value) return@register
+            if (! LocationUtils.inDungeon) return@register
+            if (LocationUtils.inBoss) return@register
+            if (mc.gui.screen() != null) return@register
+            if (bloodMobs.isEmpty()) return@register
+            val clickTicks = if (pingCompensation.value) ServerUtils.averagePing / 50.0 else 1.0
+            val eye = player.eyePosition
 
-        register<TickEvent.Start> {
-            if (! bloodCamp.value || ! triggerBot.value || LocationUtils.inBoss || mc.screen != null) return@register
-            val player = mc.player ?: return@register
-            val eye = player.getEyePosition(1f)
-            val lookEnd = eye.add(player.getViewVector(1f).scale(64.0))
-            // Server lag can eat a hit, so keep clicking while the box stays green and aimed at, until the mob is gone.
-            if (DungeonListener.currentTime - lastTriggerClick < clickInterval.value) return@register
-            val target = bloodMobs.entries.firstOrNull { (entity, data) ->
-                val endVector = data.endVector ?: return@firstOrNull false
-                val beamsSince = ownBeams - (beamsAtFirstClick[entity] ?: ownBeams)
-                entity.isAlive && beamsSince < 2 && (clickedMobs[entity] ?: 0) < maxClicks.value &&
-                    isGreen(data) && endBox(endVector).clip(eye, lookEnd).isPresent
+            val data = bloodMobs.values.find {
+                if (it.tbClicked) return@find false
+                val endVector = it.endVector ?: return@find false
+                if (getTicksLeft(it) > clickTicks) return@find false
+
+                val box = getEndBox(endVector)
+                val look = player.lookAngle.scale(eye.distanceTo(box.center) + 2)
+
+                box.clip(eye, eye.add(look)).isPresent
             } ?: return@register
-            beamsAtFirstClick.putIfAbsent(target.key, ownBeams)
-            clickedMobs.merge(target.key, 1, Int::plus)
-            lastTriggerClick = DungeonListener.currentTime
-            PlayerUtils.leftClick()
+
+            if (rotate.value) PlayerUtils.rotateTo(getEndBox(data.endVector !!).center)
+            ThreadUtils.scheduledTaskServer(1) { if (clickType.value == 0) PlayerUtils.leftClick() else PlayerUtils.rightClick() }
+            data.tbClicked = true
         }
         //#endif
 
+        register<EntityUnloadEvent> {
+            if (! bloodCamp.value) return@register
+            bloodMobs.remove(event.entity)
+        }
+
         register<WorldChangeEvent> {
             bloodMobs.clear()
-            //#if CHEAT
-            clickedMobs.clear()
-            beamsAtFirstClick.clear()
-            //#endif
             watcherEntity = null
             firstSpawns = true
             killTimerEnd = 0L
@@ -200,28 +178,26 @@ object BloodCamp: Feature("Features for Blood Room.") {
         register<RenderWorldEvent> {
             if (! bloodCamp.value) return@register
             if (LocationUtils.inBoss) return@register
+            if (bloodMobs.isEmpty()) return@register
             bloodMobs.forEach { (entity, data) ->
                 val endVector = data.endVector ?: return@forEach
-                val time = ticksLeft(data)
-                val endAABB = endBox(endVector)
+                val ticksLeft = getTicksLeft(data)
+                val endAABB = getEndBox(endVector)
+                val time = ticksLeft + 0.8
 
-                var timerText = ((time - 0.8) / 20).toString()
+                var timerText = (ticksLeft / 20.0).toString()
                 timerText = if (decimalPlaces.value > 0) timerText.toFixed(decimalPlaces.value)
                 else ceil(timerText.toDouble()).toInt().toString()
 
-                event.ctx.renderBoxBounds(endAABB, if (isGreen(data)) boxColor.value.invert() else boxColor.value, fill = false, phase = true)
-                event.ctx.renderLine(entity.renderVec.add(y = 2), endVector.add(y = 2), lineColor.value, phase = true)
-                event.ctx.renderString(timerText, endVector.add(y = 2), color = timerColor.value, scale = 2f, phase = true)
+                event.ctx.renderBoxBounds(endAABB, if (ServerUtils.averagePing > time * 50) boxColor.value.invert() else boxColor.value, fill = false, phase = NoammAddons.isCheat)
+                event.ctx.renderLine(entity.renderVec.add(y = 2), endVector.add(y = 2), lineColor.value, phase = NoammAddons.isCheat)
+                event.ctx.renderString(timerText, endVector.add(y = 2), color = timerColor.value, scale = 2f, phase = NoammAddons.isCheat)
             }
         }
     }
 
-    private val boxOffset = Vec3(- 0.5, 1.5, - 0.5)
-    private fun endBox(endVector: Vec3) = aabb(1, 1, 1, 0, 0, 0).move(boxOffset.add(endVector))
-    private fun ticksLeft(data: BloodEntity) = (if (data.firstSpawn) 40 else 0) + 38 - (DungeonListener.currentTime - data.started) + 0.8
-
-    // The box turns green (inverted colour) once your ping is longer than the time left: click then to hit as it lands.
-    private fun isGreen(data: BloodEntity) = ServerUtils.averagePing > ticksLeft(data) * 50
+    private fun getTicksLeft(data: BloodEntity) = (if (data.firstSpawn) 40 else 0) + 38 - (DungeonListener.currentTime - data.started)
+    private fun getEndBox(endVector: Vec3) = aabb(1, 1, 1, 0, 0, 0).move(endVector.add(- 0.5, 1.5, - 0.5))
 
     private val moveTimes = intArrayOf(480, 600, 500, 500, 500, 470, 470, 420)
 

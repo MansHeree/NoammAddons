@@ -7,9 +7,10 @@ import com.github.noamm9.event.impl.GameStartEvent
 import com.github.noamm9.event.impl.MainThreadPacketReceivedEvent
 import com.github.noamm9.features.Feature
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket
+import net.minecraft.world.entity.Entity
 
 //#if LEGIT
-//$import java.util.*
+//!import java.util.*
 //#endif
 
 object Camera: Feature() {
@@ -27,9 +28,9 @@ object Camera: Feature() {
     @JvmStatic val cameraDistance by SliderSetting("Camera Distance", 4, 1, 10, 0.1).withDescription("The distance of the camera from the player.").showIf { customCameraDistance.value && NoammAddons.isCheat }
 
     //#else
-    //$@JvmStatic val noCameraClip by ToggleSetting("Camera Clip", false).hidden().jsonName(UUID.randomUUID().toString())
-    //$@JvmStatic val customCameraDistance by ToggleSetting("Custom Camera Distance", false).hidden().jsonName(UUID.randomUUID().toString())
-    //$@JvmStatic val cameraDistance by SliderSetting("Camera Distance", 4, 1, 10, 0.1).hidden().jsonName(UUID.randomUUID().toString())
+    //!@JvmStatic val noCameraClip by ToggleSetting("Camera Clip", false).hidden().jsonName(UUID.randomUUID().toString())
+    //!@JvmStatic val customCameraDistance by ToggleSetting("Custom Camera Distance", false).hidden().jsonName(UUID.randomUUID().toString())
+    //!@JvmStatic val cameraDistance by SliderSetting("Camera Distance", 4, 1, 10, 0.1).hidden().jsonName(UUID.randomUUID().toString())
     //#endif
     private val doubleSneakFix by ToggleSetting("Double Sneak Fix").withDescription("Prevents the server from setting your sneak state")
     @JvmStatic val inputFix by ToggleSetting("Riding Input Delay Fix").withDescription("Fixes high mouse input delay when riding an entity. (MC-206540)")
@@ -39,11 +40,13 @@ object Camera: Feature() {
     @JvmStatic val hideWaterOverlay by ToggleSetting("Hide Water Overlay").withDescription("Hides the under water overlay on your screen.")
     @JvmStatic val hideBlockOverlay by ToggleSetting("Hide Block Overlay").withDescription("Hides the block that render on your screen when you are stuck inside a block.")
 
+    //#if CHEAT
     @JvmStatic val disableBlindness by ToggleSetting("Disable Blindness").withDescription("Disables the Blindness effect.").section("Hide Effects")
     @JvmStatic val disableNausea by ToggleSetting("Disable Nausea").withDescription("Disables the Nausea effect")
 
     @JvmStatic val customFOV by ToggleSetting("Custom FOV").section("Custom FOV")
     @JvmStatic val customFOVSlider by SliderSetting("FOV", 110, 30, 179, 1).hideIf { ! customFOV.value }
+    //#endif
 
     override fun init() {
         //#if LEGIT
@@ -59,5 +62,13 @@ object Camera: Feature() {
             if (player.id != packet.id) return@register
             packet.packedItems.removeIf { it.id == 6 }
         }
+    }
+
+    @JvmStatic
+    fun belowNameDistanceHook(entity: Entity, distance: Double): Double {
+        if (! enabled) return distance
+        if (! customCameraDistance.value) return distance
+        if (entity != player) return distance
+        return distance + cameraDistance.value.toDouble()
     }
 }

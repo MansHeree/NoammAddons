@@ -54,11 +54,11 @@ object MelodySim: SimTerminal(MelodyTerminal) {
     private fun createRow(r: Int) = (0 .. 8).flatMap { col -> set(r * 9 + col, ItemStack(itemAt(r, col))) }
 
     private fun itemAt(r: Int, col: Int) = when {
-        r == 0 || r == 4 -> if (col == correct) Items.MAGENTA_STAINED_GLASS_PANE else Items.BLACK_STAINED_GLASS_PANE
-        col == BUTTON_COLUMN -> if (r == row) Items.LIME_TERRACOTTA else Items.RED_TERRACOTTA
-        col !in columns -> Items.BLACK_STAINED_GLASS_PANE
-        r != row -> Items.WHITE_STAINED_GLASS_PANE
-        col == current -> Items.LIME_STAINED_GLASS_PANE
-        else -> Items.RED_STAINED_GLASS_PANE
+        r == 0 || r == 4 -> if (col == correct) Items.STAINED_GLASS_PANE.magenta() else Items.STAINED_GLASS_PANE.black()
+        col == BUTTON_COLUMN -> if (r == row) Items.DYED_TERRACOTTA.lime() else Items.DYED_TERRACOTTA.red()
+        col !in columns -> Items.STAINED_GLASS_PANE.black()
+        r != row -> Items.STAINED_GLASS_PANE.white()
+        col == current -> Items.STAINED_GLASS_PANE.lime()
+        else -> Items.STAINED_GLASS_PANE.red()
     }
 }

@@ -7,7 +7,6 @@ import com.github.noamm9.features.Feature
 import com.github.noamm9.utils.ChatUtils
 import com.github.noamm9.utils.ChatUtils.unformattedText
 import com.github.noamm9.utils.location.LocationUtils
-import gg.essential.universal.UMinecraft
 import net.minecraft.network.protocol.game.*
 import net.minecraft.world.item.Items
 
@@ -47,7 +46,7 @@ object MelodyAlert: Feature() {
 
         register<TickEvent.Start> {
             if (! isMelodyOpen) return@register
-            if (UMinecraft.currentScreenObj == null) {
+            if (mc.gui.screen() == null) {
                 isMelodyOpen = false
                 return@register
             }
@@ -56,7 +55,7 @@ object MelodyAlert: Feature() {
             for (i in progressSlots.indices) {
                 if (i <= currentStage) continue
 
-                if (player.containerMenu.getSlot(progressSlots[i]).item.`is`(Items.LIME_TERRACOTTA)) {
+                if (player.containerMenu.getSlot(progressSlots[i]).item.`is`(Items.DYED_TERRACOTTA.lime())) {
                     val progress = if (mode.value == 0) "${i + 1}/3" else "${(i + 1) * 33}%"
                     ChatUtils.sendPartyMessage("${msg.value} $progress")
                     currentStage = i

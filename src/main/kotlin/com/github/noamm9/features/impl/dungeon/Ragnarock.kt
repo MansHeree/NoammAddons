@@ -6,9 +6,9 @@ import com.github.noamm9.event.impl.MainThreadPacketReceivedEvent
 import com.github.noamm9.features.Feature
 import com.github.noamm9.utils.ChatUtils
 import com.github.noamm9.utils.ChatUtils.removeFormatting
+import com.github.noamm9.utils.SoundUtils
 import com.github.noamm9.utils.items.ItemUtils.lore
 import com.github.noamm9.utils.items.ItemUtils.skyblockId
-import gg.essential.universal.USound
 import net.minecraft.network.protocol.game.ClientboundSoundPacket
 import net.minecraft.sounds.SoundEvents
 import kotlin.math.roundToInt
@@ -25,7 +25,7 @@ object Ragnarock: Feature("Ragnarock alerts") {
             if (! strengthGainedMessage.value) return@register
             val packet = event.packet as? ClientboundSoundPacket ?: return@register
             if (packet.sound.value().location.path != "entity.wolf.death") return@register
-            if (packet.pitch.toDouble() == 1.4920635) return@register
+            if (packet.pitch.toDouble() != 1.4920635223388672) return@register
             if (player.mainHandItem.skyblockId != "RAGNAROCK_AXE") return@register
             val strengthLine = player.mainHandItem.lore.map { it.removeFormatting() }.find { it.startsWith("Strength:") } ?: return@register
             val match = strengthRegex.find(strengthLine) ?: return@register
@@ -37,7 +37,7 @@ object Ragnarock: Feature("Ragnarock alerts") {
             if (! alertCancelled.value) return@register
             if (! event.unformattedText.matches(cancelRegex)) return@register
             ChatUtils.showTitle(subtitle = "&cRagnarock Cancelled")
-            USound.playSoundStatic(SoundEvents.NOTE_BLOCK_PLING, 0.25f, 1f)
+            SoundUtils.playSound(SoundEvents.NOTE_BLOCK_PLING, 0.25f, 1f)
         }
     }
 }

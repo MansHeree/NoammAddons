@@ -16,12 +16,12 @@ import com.github.noamm9.utils.render.RenderHelper.renderVec
 import com.github.noamm9.utils.render.RenderHelper.width
 import com.github.noamm9.utils.render.world.Render3D.renderString
 import com.github.noamm9.utils.render.world.Render3D.renderTracer
-import gg.essential.universal.USound
 import net.minecraft.client.player.AbstractClientPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.level.block.Blocks
+import java.util.*
 
 object LividSolver: Feature() {
     private val showHp by ToggleSetting("Show HP", true)
@@ -34,19 +34,19 @@ object LividSolver: Feature() {
     private val tracerColor by ColorSetting("Tracer Color", favoriteColor, false).showIf { tracer.value }
 
     private val lividMap = mapOf(
-        Blocks.GREEN_WOOL to "Frog Livid",
-        Blocks.PURPLE_WOOL to "Purple Livid",
-        Blocks.GRAY_WOOL to "Doctor Livid",
-        Blocks.BLUE_WOOL to "Scream Livid",
-        Blocks.LIME_WOOL to "Smile Livid",
-        Blocks.RED_WOOL to "Hockey Livid",
-        Blocks.MAGENTA_WOOL to "Crossed Livid",
-        Blocks.YELLOW_WOOL to "Arcade Livid",
-        Blocks.WHITE_WOOL to "Vendetta Livid"
+        Blocks.WOOL.green() to "Frog Livid",
+        Blocks.WOOL.purple() to "Purple Livid",
+        Blocks.WOOL.gray() to "Doctor Livid",
+        Blocks.WOOL.blue() to "Scream Livid",
+        Blocks.WOOL.lime() to "Smile Livid",
+        Blocks.WOOL.red() to "Hockey Livid",
+        Blocks.WOOL.magenta() to "Crossed Livid",
+        Blocks.WOOL.yellow() to "Arcade Livid",
+        Blocks.WOOL.white() to "Vendetta Livid"
     )
 
     private val ceilingWoolBlock = BlockPos(5, 108, 40)
-    private var lividId: Int? = null
+    private var lividId: UUID? = null
 
     private const val ticks = 340
     private var timer = - 1
@@ -66,7 +66,7 @@ object LividSolver: Feature() {
         }
 
         register<CheckEntityGlowEvent> {
-            if (lividId == event.entity.id) {
+            if (lividId == event.entity.uuid) {
                 event.color = highlightColor.value
             }
         }
@@ -75,7 +75,7 @@ object LividSolver: Feature() {
             if (! hideWrong.value) return@register
             if (LocationUtils.dungeonFloorNumber != 5) return@register
             if (! LocationUtils.inBoss) return@register
-            if (lividId == event.entity.id) return@register
+            if (lividId == event.entity.uuid) return@register
             if (lividId.livid?.isSleeping == true) return@register
             if (dungeonTeammates.any { it.entity?.uuid == event.entity.uuid }) return@register
             if (event.entity is ArmorStand && ! event.entity.name.unformattedText.contains("Livid")) return@register
@@ -99,7 +99,7 @@ object LividSolver: Feature() {
             if (currentLivid?.gameProfile?.name == targetLivid && currentLivid.isRemoved) return@register
             lividId = level.entitiesForRendering().asSequence().filterIsInstance<AbstractClientPlayer>().find {
                 it.gameProfile.name == targetLivid
-            }?.id
+            }?.uuid
         }
 
         register<ChatMessageEvent> {
@@ -113,7 +113,7 @@ object LividSolver: Feature() {
             if (timer > 0) timer --
             if (timer == 0) {
                 if (iceSprayTitle.value) ChatUtils.showTitle("&bIce Spray Livid!")
-                if (iceSpraySound.value) USound.playSoundStatic(SoundEvents.NOTE_BLOCK_PLING, 0.25f, 1f)
+                if (iceSpraySound.value) SoundUtils.playSound(SoundEvents.NOTE_BLOCK_PLING, 0.25f, 1f)
                 timer = - 1
             }
         }
@@ -124,5 +124,5 @@ object LividSolver: Feature() {
         }
     }
 
-    private val Int?.livid get() = this?.let { level.getEntity(it) as? AbstractClientPlayer }
+    private val UUID?.livid get() = this?.let { level.getEntity(it) as? AbstractClientPlayer }
 }

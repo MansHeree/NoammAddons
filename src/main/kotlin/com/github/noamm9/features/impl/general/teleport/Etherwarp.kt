@@ -12,12 +12,11 @@ import com.github.noamm9.utils.items.ItemUtils.skyblockId
 import com.github.noamm9.utils.items.TeleportUtils
 import com.github.noamm9.utils.render.world.Render3D.renderBlock
 import com.github.noamm9.utils.render.world.Render3D.renderBox
-import gg.essential.universal.UMinecraft
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.minecraft.network.protocol.game.*
 import net.minecraft.sounds.SoundEvents
-import org.lwjgl.glfw.GLFW
+import com.mojang.blaze3d.platform.InputConstants
 import java.awt.Color
 
 object Etherwarp: Feature("Etherwarp overlay and sound.") {
@@ -29,10 +28,10 @@ object Etherwarp: Feature("Etherwarp overlay and sound.") {
     private val fullBlock by ToggleSetting("Full Block").withDescription("Draws the overlay as a full block").showIf { overlay.value }
 
     private val fillColor by ColorSetting("Fill Color", Utils.favoriteColor.withAlpha(50)).showIf { overlay.value && mode.value != 0 }.section("Colors")
-    private val outlineColor by ColorSetting("Outline Color", Utils.favoriteColor, false).showIf { overlay.value && mode.value != 1 }
+    private val outlineColor by ColorSetting("Outline Color", Utils.favoriteColor).showIf { overlay.value && mode.value != 1 }
 
     private val invalidFillColor by ColorSetting("Invalid Fill Color ", Color.RED.withAlpha(50)).showIf { overlay.value && mode.value != 0 && showFail.value }
-    private val invalidOutlineColor by ColorSetting("Invalid Outline Color ", Color.RED, false).showIf { overlay.value && mode.value != 1 && showFail.value }
+    private val invalidOutlineColor by ColorSetting("Invalid Outline Color ", Color.RED).showIf { overlay.value && mode.value != 1 && showFail.value }
 
     private val etherwarpSound by ToggleSetting("Etherwarp Sound").section("Sound")
     private val zeroPingSound by ToggleSetting("Zero-Ping Sound").withDescription("Plays the Etherwarp sound client-side instead of waiting for the server to send the sound packet").showIf { etherwarpSound.value }
@@ -106,9 +105,9 @@ object Etherwarp: Feature("Etherwarp overlay and sound.") {
         //#if CHEAT
         register<MouseClickEvent> {
             if (! leftClick.value) return@register
-            if (event.button != 0) return@register
-            if (event.action != GLFW.GLFW_PRESS) return@register
-            if (UMinecraft.currentScreenObj != null) return@register
+            if (event.button != InputConstants.MOUSE_BUTTON_LEFT) return@register
+            if (event.action != InputConstants.PRESS) return@register
+            if (mc.gui.screen() != null) return@register
             if (! mc.options.keyShift.isDown && ! autoSneak.value) return@register
             if (EtherwarpHelper.getEtherwarpDistance(player.mainHandItem) == null) return@register
 

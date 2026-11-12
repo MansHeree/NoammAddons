@@ -17,7 +17,6 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
 object TerminalListener: ISelfInit {
-    inline val FIRST_CLICK_DELAY get() = TerminalSolver.fcDelay.value
     var interactCooldown = 0
 
     @JvmField var inTerm = false
@@ -63,7 +62,7 @@ object TerminalListener: ISelfInit {
                     val container = mc.player?.containerMenu ?: return@register
                     val handler = currentHandler ?: return@register
                     if (packet.slot !in 0 until handler.slotCount) return@register
-                    if (packet.item.`is`(Items.BLACK_STAINED_GLASS_PANE)) return@register
+                    if (packet.item.`is`(Items.STAINED_GLASS_PANE.black())) return@register
                     if (handler is RubixTerminal) return@register
 
                     handler.sync(container, packet.slot, packet.item)
@@ -124,11 +123,10 @@ object TerminalListener: ISelfInit {
     }
 
     fun checkFcDelay(): Boolean {
-        var delay = FIRST_CLICK_DELAY
-        if (currentHandler is MelodyTerminal && delay != 0) delay += 3
+        val delay = TerminalSolver.fcDelay.random()
 
-        return DungeonListener.currentTime - initialOpenTick < delay ||
-            System.currentTimeMillis() - initialOpenTime < (delay * 50)
+        return DungeonListener.currentTime - initialOpenTick < (delay / 50) ||
+            System.currentTimeMillis() - initialOpenTime < delay
     }
 
     private fun Terminal.sync(container: AbstractContainerMenu, slotId: Int = 0, stack: ItemStack = ItemStack.EMPTY) {

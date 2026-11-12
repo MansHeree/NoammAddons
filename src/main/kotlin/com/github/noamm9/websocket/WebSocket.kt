@@ -10,12 +10,14 @@ import com.github.noamm9.event.impl.WebSocketEvent
 import com.github.noamm9.init.types.ISelfInit
 import com.github.noamm9.utils.ChatUtils
 import com.github.noamm9.utils.GsonUtils
+import com.github.noamm9.utils.ThreadUtils
 import com.github.noamm9.utils.network.ApiAuth
 import com.github.noamm9.utils.network.WebUtils
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.parameter
 import io.ktor.websocket.*
 import kotlinx.coroutines.*
+import kotlin.random.Random
 
 object WebSocket: ISelfInit {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob() + CoroutineName("${NoammAddons.MOD_NAME}-WebSocket"))
@@ -23,6 +25,12 @@ object WebSocket: ISelfInit {
     @Volatile private var connecting = false
 
     override fun init() {
+        ThreadUtils.addShutdownHook {
+            scope.cancel()
+            session?.cancel()
+            session = null
+        }
+
         register<GameStartEvent> {
             scope.launch {
                 delay(5000)
@@ -67,7 +75,7 @@ object WebSocket: ISelfInit {
             session = null
             connecting = false
             scope.launch {
-                delay(60_000L)
+                delay(Random.nextLong(30_000L, 90_000L))
                 connect()
             }
         }

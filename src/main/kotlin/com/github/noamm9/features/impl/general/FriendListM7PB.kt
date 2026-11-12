@@ -6,6 +6,7 @@ import com.github.noamm9.event.impl.ChatMessageEvent
 import com.github.noamm9.features.Feature
 import com.github.noamm9.config.types.ToggleSetting
 import com.github.noamm9.interfaces.IChatComponent
+import com.github.noamm9.utils.ChatUtils
 import com.github.noamm9.utils.ChatUtils.removeFormatting
 import com.github.noamm9.utils.ChatUtils.unformattedText
 import com.github.noamm9.utils.NumbersUtils.romanToDecimal
@@ -15,7 +16,6 @@ import com.github.noamm9.utils.network.ProfileUtils
 import com.github.noamm9.utils.network.cache.MojangCache
 import com.github.noamm9.utils.network.cache.ProfileCache
 import com.github.noamm9.utils.network.data.DungeonStats
-import gg.essential.universal.UChat
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -230,7 +230,7 @@ object FriendListM7PB: Feature(
             if (replace) {
                 val current = page.displayedMessage ?: return@execute
                 val modified = ClientReceiveMessageEvents.MODIFY_GAME.invoker().modifyReceivedGameMessage(output, false)
-                if ((mc.gui.chat as IChatComponent).replaceMessage(current, modified)) page.displayedMessage = modified
+                if ((mc.gui.hud.chat as IChatComponent).replaceMessage(current, modified)) page.displayedMessage = modified
                 return@execute
             }
 
@@ -240,7 +240,7 @@ object FriendListM7PB: Feature(
             }
 
             val modified = ClientReceiveMessageEvents.MODIFY_GAME.invoker().modifyReceivedGameMessage(output, false)
-            UChat.chat(modified)
+            ChatUtils.chat(modified)
             page.displayedMessage = modified
             ClientReceiveMessageEvents.GAME.invoker().onReceiveGameMessage(modified, false)
         }

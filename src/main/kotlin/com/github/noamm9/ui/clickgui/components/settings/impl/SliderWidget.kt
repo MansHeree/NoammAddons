@@ -1,12 +1,14 @@
 package com.github.noamm9.ui.clickgui.components.settings.impl
 
+import com.github.noamm9.NoammAddons.mc
+import com.github.noamm9.compat.onFocusChange
 import com.github.noamm9.config.types.SliderSetting
 import com.github.noamm9.ui.clickgui.components.settings.Style
 import com.github.noamm9.ui.clickgui.components.settings.Widget
 import com.github.noamm9.ui.utils.Animation
 import com.github.noamm9.utils.render.Render2D.drawString
 import com.github.noamm9.utils.render.RenderHelper.width
-import gg.essential.universal.UKeyboard
+import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import java.awt.Color
 import kotlin.math.abs
@@ -16,6 +18,11 @@ class SliderWidget<T: Number>(config: SliderSetting<T>): Widget<T>(config) {
 
     private var dragging = false
     private var isTyping = false
+        set(value) {
+            if (field == value) return
+            field = value
+            mc.textInputManager().onFocusChange(this, value)
+        }
     private var inputBuffer = ""
 
     private val hoverAnim = Animation(200)
@@ -48,8 +55,12 @@ class SliderWidget<T: Number>(config: SliderSetting<T>): Widget<T>(config) {
         Style.drawSlider(ctx, x + 8f, y + 14f, width - 16f, sliderAnim.value, Style.accentColor)
     }
 
+    override fun clearFocus() {
+        isTyping = false
+    }
+
     override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
-        if (button == 0 && mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + height) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + height) {
             val valStrWidth = cfg.stringfy(value).width()
             val textX = x + width - valStrWidth - 8f
 
@@ -75,7 +86,7 @@ class SliderWidget<T: Number>(config: SliderSetting<T>): Widget<T>(config) {
     override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
         if (isTyping) {
             when (keyCode) {
-                UKeyboard.KEY_ENTER -> {
+                InputConstants.KEY_RETURN -> {
                     val parsed = inputBuffer.toDoubleOrNull()
                     if (parsed != null) {
                         value = cfg.snapToStep(parsed)
@@ -83,8 +94,8 @@ class SliderWidget<T: Number>(config: SliderSetting<T>): Widget<T>(config) {
                     isTyping = false
                 }
 
-                UKeyboard.KEY_ESCAPE -> isTyping = false
-                UKeyboard.KEY_BACKSPACE -> {
+                InputConstants.KEY_ESCAPE -> isTyping = false
+                InputConstants.KEY_BACKSPACE -> {
                     if (inputBuffer.isNotEmpty()) inputBuffer = inputBuffer.dropLast(1)
                 }
             }

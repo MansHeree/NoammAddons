@@ -4,9 +4,9 @@
   "version": "${version}",
   "name": "NoammAddons",
   //#if CHEAT
-  "description": "26.1.2 port of the greatest skyblock mod ever made! Version: Cheat",
+  "description": "@MINECRAFT_VERSION@ port of the greatest skyblock mod ever made! Version: Cheat",
   //#else
-  //$"description": "26.1.2 port of the greatest skyblock mod ever made! Version: Legit",
+  //!"description": "@MINECRAFT_VERSION@ port of the greatest skyblock mod ever made! Version: Legit",
   //#endif
   "authors": [
     "Noamm"
@@ -35,11 +35,11 @@
   ],
   "accessWidener": "noammaddons.accesswidener",
   "depends": {
-    "fabricloader": ">=0.17.3",
-    "minecraft": "26.1.2",
+    "fabricloader": ">=0.19.5",
+    "minecraft": "@MINECRAFT_VERSION@",
     "java": ">=25",
     "fabric-api": "*",
-    "fabric-language-kotlin": "*"
+    "fabric-language-kotlin": ">=@FABRIC_KOTLIN_VERSION@"
   },
   "custom": {
     "modmenu": {

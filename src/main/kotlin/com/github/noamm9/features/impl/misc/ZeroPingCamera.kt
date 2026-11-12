@@ -2,8 +2,8 @@ package com.github.noamm9.features.impl.misc
 
 //#if CHEAT
 
-import com.github.noamm9.config.types.MultiCheckboxSetting
 import com.github.noamm9.config.types.SliderSetting
+import com.github.noamm9.config.types.ToggleSetting
 import com.github.noamm9.event.impl.*
 import com.github.noamm9.features.Feature
 import com.github.noamm9.mixin.ILocalPlayer
@@ -12,26 +12,29 @@ import com.github.noamm9.utils.MathUtils.add
 import com.github.noamm9.utils.MathUtils.destructured
 import com.github.noamm9.utils.PlayerUtils.serverPitch
 import com.github.noamm9.utils.PlayerUtils.serverYaw
-import com.github.noamm9.utils.Utils.send
 import com.github.noamm9.utils.dungeons.map.utils.ScanUtils
 import com.github.noamm9.utils.items.*
 import com.github.noamm9.utils.location.LocationUtils
 import com.github.noamm9.utils.location.WorldType
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation
 import net.minecraft.client.Camera
+import net.minecraft.client.renderer.entity.state.EntityRenderState
+import net.minecraft.core.BlockPos
 import net.minecraft.network.protocol.game.*
 import net.minecraft.tags.BlockTags
-import net.minecraft.world.entity.PositionMoveRotation
+import net.minecraft.world.entity.Entity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.phys.Vec3
 import java.util.concurrent.*
 
-object NoRotate: Feature("Prevents the server from snapping back your head when teleporting.") {
-    private val tpItems by MultiCheckboxSetting("Teleport Items", mutableMapOf(Pair("Etherwarp", false), Pair("Instant Transmission", false), Pair("Wither Impact", false)))
-    val zeroPingCamera by MultiCheckboxSetting("Zero Ping Camera", mutableMapOf(Pair("Etherwarp", false), Pair("Instant Transmission", false), Pair("Wither Impact", false))).withDescription("Instantly sets your camera at the teleport position.")
-    private val resyncTimeout by SliderSetting("Resync Timeout", 500, 300, 1000, 50).showIf { zeroPingCamera.value.values.any { it } }.withDescription("time in milliseconds of how long should it take for the detected teleport to time out")
+object ZeroPingCamera: Feature("Places your camera at the place you will be teleported to instantly.") {
+    private val delay by SliderSetting("Camera Delay", 0, 0, 100, 5).withDescription("time in milliseconds to wait before moving the camera to the predicted position").section("Settings")
+    private val resyncTimeout by SliderSetting("Resync Timeout", 500, 300, 1000, 50).withDescription("time in milliseconds of how long should it take for the detected teleport to time out")
+    private val etherwarp by ToggleSetting("Etherwarp").withDescription("Instantly sets your camera at the Etherwarp position.").section("Items")
+    private val instantTransmission by ToggleSetting("Instant Transmission").withDescription("Instantly sets your camera at the Instant Transmission position.")
+    private val witherImpact by ToggleSetting("Wither Impact").withDescription("Instantly sets your camera at the Wither Impact position.")
 
-    val pendingTeleports = CopyOnWriteArrayList<TeleportUtils.Prediction>()
+    private val pendingTeleports = CopyOnWriteArrayList<TeleportUtils.Prediction>()
     private var lastWitherImpact = System.currentTimeMillis()
 
     override fun init() {
@@ -54,31 +57,8 @@ object NoRotate: Feature("Prevents the server from snapping back your head when 
         }
 
         register<MainThreadPacketReceivedEvent.Pre> {
-            val packet = event.packet as? ClientboundPlayerPositionPacket ?: return@register
-            if (pendingTeleports.isEmpty()) return@register
-            pendingTeleports.removeFirst()
-
-            val old = PositionMoveRotation.of(player)
-            val new = PositionMoveRotation.calculateAbsolute(old, packet.change, packet.relatives)
-
-            player.setPos(new.position())
-            player.deltaMovement = new.deltaMovement()
-
-            val newOldPos = PositionMoveRotation.calculateAbsolute(
-                PositionMoveRotation(player.oldPosition(), Vec3.ZERO, player.yRotO, player.xRotO), packet.change(), packet.relatives()
-            )
-
-            player.xo = newOldPos.position().x.also { player.xOld = it }
-            player.yo = newOldPos.position().y.also { player.yOld = it }
-            player.zo = newOldPos.position().z.also { player.zOld = it }
-
-            ServerboundAcceptTeleportationPacket(packet.id).send()
-            ServerboundMovePlayerPacket.PosRot(player.x, player.y, player.z, new.yRot, new.xRot, false, false).send()
-
-            (player as ILocalPlayer).setLastYaw(new.yRot)
-            (player as ILocalPlayer).setLastPitch(new.xRot)
-
-            event.isCanceled = true
+            if (event.packet !is ClientboundPlayerPositionPacket) return@register
+            if (pendingTeleports.isNotEmpty()) pendingTeleports.removeFirst()
         }
     }
 
@@ -93,19 +73,36 @@ object NoRotate: Feature("Prevents the server from snapping back your head when 
 
     @JvmStatic
     fun cameraHook(instance: Camera, x: Double, y: Double, z: Double, original: Operation<Void>): Void? {
-        if (! enabled) return original.call(instance, x, y, z)
-
-        val config = zeroPingCamera.value.values.toList()
-        val simulation = pendingTeleports.lastOrNull() ?: return original.call(instance, x, y, z)
-        if (! config[simulation.info.type]) return original.call(instance, x, y, z)
-        val (x, y, z) = simulation.position.add(y = player.eyeHeight).destructured()
+        val position = getPredictedPosition() ?: return original.call(instance, x, y, z)
+        val (x, y, z) = position.add(y = player.eyeHeight).destructured()
 
         return original.call(instance, x, y, z)
     }
 
+    @JvmStatic
+    fun renderStateHook(entity: Entity, state: EntityRenderState) {
+        if (entity !== mc.player) return
+        val (x, y, z) = getPredictedPosition()?.destructured() ?: return
+        state.x = x
+        state.y = y
+        state.z = z
+    }
+
+    @JvmStatic
+    fun shouldForceRender(entity: Entity) = entity === mc.player && getPredictedPosition() != null
+
+    fun getPredictedPosition(): Vec3? {
+        if (! enabled) return null
+        return pendingTeleports.lastOrNull()?.position
+    }
+
     private fun teleport(prediction: TeleportUtils.Prediction) {
-        ThreadUtils.scheduledTaskServer(resyncTimeout.value / 50) { pendingTeleports.remove(prediction) }
-        pendingTeleports.add(prediction)
+        val block = {
+            pendingTeleports.add(prediction)
+            ThreadUtils.scheduledTaskServer(resyncTimeout.value / 50) { pendingTeleports.remove(prediction) }
+        }
+
+        if (delay.value == 0) block.invoke() else ThreadUtils.setTimeout(delay.value, block)
     }
 
     private fun doZeroPingEtherwarp(tpInfo: TeleportUtils.Info, yaw: Float? = null, pitch: Float? = null) {
@@ -126,6 +123,7 @@ object NoRotate: Feature("Prevents the server from snapping back your head when 
 
         val playerPos = pendingTeleports.lastOrNull()?.position ?: Vec3(player.serverX, player.serverY, player.serverZ)
         val pos = InstantTransmissionHelper.predictTeleport(tpInfo.distance, playerPos, yaw ?: player.serverYaw, pitch ?: player.serverPitch) ?: return
+        if (BlockPos.containing(pos) == BlockPos.containing(playerPos)) return
         if (ScanUtils.getRoomFromPos(pos)?.data?.name.equalsOneOf("Teleport Maze", "Boulder")) return
         teleport(TeleportUtils.Prediction(pos, tpInfo))
     }
@@ -136,14 +134,13 @@ object NoRotate: Feature("Prevents the server from snapping back your head when 
         doZeroPingInstantTransmission(tpInfo, yaw, pitch)
     }
 
-    private fun getInfo(stack: ItemStack?): TeleportUtils.Info? {
-        val info = TeleportUtils.getInfo(stack) ?: return null
-        return when (info.type) {
-            TeleportUtils.Etherwarp -> if (tpItems["Etherwarp"]) info else null
-            TeleportUtils.InstantTransmission -> if (tpItems["Instant Transmission"]) info else null
-            TeleportUtils.WitherImpact -> if (tpItems["Wither Impact"]) info else null
-            else -> null
-        }
+    fun Int.isEnabled() = when (this) {
+        TeleportUtils.Etherwarp -> etherwarp.value
+        TeleportUtils.InstantTransmission -> instantTransmission.value
+        TeleportUtils.WitherImpact -> witherImpact.value
+        else -> false
     }
+
+    private fun getInfo(stack: ItemStack?) = TeleportUtils.getInfo(stack)?.takeIf { it.type.isEnabled() }
 }
 //#endif

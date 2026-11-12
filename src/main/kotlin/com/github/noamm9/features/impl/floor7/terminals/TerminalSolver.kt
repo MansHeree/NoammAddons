@@ -17,10 +17,10 @@ import com.github.noamm9.utils.ColorUtils.withAlpha
 import com.github.noamm9.utils.render.Render2D.drawBorder
 import com.github.noamm9.utils.render.Render2D.drawCenteredString
 import com.github.noamm9.utils.render.Render2D.drawFloatingRect
+import com.github.noamm9.utils.render.Render2D.drawRainbowBorder
 import com.github.noamm9.utils.render.Render2D.drawRect
+import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.brigadier.arguments.StringArgumentType
-import gg.essential.universal.UGraphics
-import gg.essential.universal.UKeyboard
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.network.protocol.game.ClientboundSoundPacket
@@ -36,10 +36,14 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
     private val rubixTerm by ToggleSetting("Rubix", true)
     private val numbersTerm by ToggleSetting("Numbers", true)
     private val melodyTerm by ToggleSetting("Melody", true)
-    private val _simbtn by ButtonSetting("Terminal Simulator") {
-        mc.execute { mc.screen?.onClose() }
-        GuiUtils.setScreen(TerminalSimSelectorScreen())
-    }.withDescription("Opens the Terminal Simulator. can also be open via /na termsim")
+
+    init {
+        configSettings.add(ButtonSetting("Terminal Simulator") {
+            mc.execute { mc.gui.screen()?.onClose() }
+            GuiUtils.setScreen(TerminalSimSelectorScreen())
+        }.withDescription("Opens the Terminal Simulator. can also be open via /na termsim"))
+    }
+
     val simAutoNext by ToggleSetting("Simulator Auto Next").hidden()
 
     private val soundsEnabled by ToggleSetting("Terminal Sounds", true).section("Sounds")
@@ -49,10 +53,13 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
     private val slotGap by SliderSetting("Slot Gap", 0f, 0f, 8f, 0.5f, "px")
     private val padding by SliderSetting("Padding", 2f, 0f, 12f, 0.5f, "px")
     private val slotStyle by DropdownSetting("Slot Style", 0, listOf("Rect", "Bordered-Rect", "Button"))
-    val fcDelay by SliderSetting("First Click delay", 7, 0, 8, 1, "t").withDescription("The delay in &nServer Ticks&r for how long a terminal will block clicks when you open it")
+    val fcDelay by RangeSliderSetting("First Click delay", 350 to 350, 0, 400, 5, "ms").withDescription("The delay for how long a terminal will block clicks when you open it").jsonName("FCD-Random")
     val breakTimeout by SliderSetting("Break Timeout", 500, 300, 800, 50, "ms").withDescription("How long should the solver wait for a click to be confirmed by hypixel")
+    private val maxCps by SliderSetting("Max CPS", 15, 1, 20, 1, " CPS").withDescription("How many drop button presses should register in a second")
     private val backgroundColor by ColorSetting("Background Color", Color(0, 0, 0, 100))
     private val borderColor by ColorSetting("Border Color", Color(255, 255, 255))
+    private val rainbowBorder by ToggleSetting("Rainbow Border").withDescription("Animate a rainbow gradient around the terminal menu. Opacity follows Border Color.")
+    private val rainbowBorderSpeed by SliderSetting("Rainbow Border Speed", 1.0, 0.1, 3.0, 0.1).showIf { rainbowBorder.value }
     private val titleColor by ColorSetting("Title Text Color", Color.WHITE)
     private val overlayTextColor by ColorSetting("Overlay Text Color", Color.WHITE)
     private val solutionColor by ColorSetting("Solution Color", Color(0, 255, 0, 130))
@@ -70,6 +77,7 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
     val wrongColor by ColorSetting("Melody: Wrong", Color(255, 0, 0, 130)).showIf { melodyTerm.value }
 
     private val p3sim get() = mc.connection?.serverData?.ip?.contains("p3sim", ignoreCase = true) == true
+    private var lastDropTime = System.currentTimeMillis()
 
     private var cachedMinCol: Int? = null
     private var cachedMinRow: Int? = null
@@ -95,11 +103,14 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
         }
 
         register<ContainerEvent.Keyboard> {
-            if (event.key.equalsOneOf(KeyMappingHelper.getBoundKeyOf(mc.options.keyInventory).value, UKeyboard.KEY_ESCAPE)) return@register
             val handler = TerminalListener.currentHandler ?: return@register
             if (! handler.enabled()) return@register
+            if (event.key.equalsOneOf(KeyMappingHelper.getBoundKeyOf(mc.options.keyInventory).value, InputConstants.KEY_ESCAPE)) return@register
             event.isCanceled = true
             if (event.key != KeyMappingHelper.getBoundKeyOf(mc.options.keyDrop).value) return@register
+            if (System.currentTimeMillis() - lastDropTime < 1000 / maxCps.value) return@register
+            lastDropTime = System.currentTimeMillis()
+
             handler.click()
         }
 
@@ -151,7 +162,10 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
 
         if (titleColor.value.isVisable()) ctx.drawCenteredString(handler.displayName, width / 2f, - 15f - pad, color = titleColor.value, scale = 1.2f)
         if (backgroundColor.value.isVisable()) ctx.drawRect(- pad, - pad, width + pad * 2, height + pad * 2, backgroundColor.value)
-        if (borderColor.value.isVisable()) ctx.drawBorder(- pad, - pad, width + pad * 2, height + pad * 2, borderColor.value)
+        if (borderColor.value.isVisable()) {
+            if (rainbowBorder.value) ctx.drawRainbowBorder(- pad, - pad, width + pad * 2, height + pad * 2, rainbowBorderSpeed.value, borderColor.value.alpha)
+            else ctx.drawBorder(- pad, - pad, width + pad * 2, height + pad * 2, borderColor.value)
+        }
 
         val solutionSlots = handler.solution.map { it.slotId }
         val minCol = cachedMinCol ?: if (solutionSlots.isEmpty()) 0 else solutionSlots.minOf { it % 9 }.also { cachedMinCol = it }
@@ -166,7 +180,7 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
         }
 
         hoveredSlot = run {
-            if (mx < 0 || my < 0 || mx > width && my > height) return@run null
+            if (mx < 0 || my < 0 || mx > width || my > height) return@run null
 
             val cell = slotSize + gap
             val col = (mx / cell).toInt() + minCol
@@ -194,6 +208,7 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
         Resolution.pop(ctx)
     }
 
+
     fun spanFor(count: Int) = count * 16f + (count - 1) * slotGap.value
 
     fun drawSlot(ctx: GuiGraphicsExtractor, x: Number, y: Number, color: Color, w: Number = 16, h: Number = 16) {
@@ -210,7 +225,7 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
 
     fun drawCenteredText(ctx: GuiGraphicsExtractor, text: String, slotX: Number, slotY: Number) {
         val centerX = slotX.toFloat() + 8f
-        val centerY = slotY.toFloat() + 8f - UGraphics.getFontHeight() / 2
+        val centerY = slotY.toFloat() + 8f - mc.font.lineHeight / 2
         ctx.drawCenteredString(text, centerX, centerY, color = overlayTextColor.value)
     }
 

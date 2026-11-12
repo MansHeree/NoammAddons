@@ -1,16 +1,19 @@
 package com.github.noamm9.utils.render.world
 
 import com.github.noamm9.NoammAddons.mc
+import com.github.noamm9.compat.rotateCompat
 import com.github.noamm9.utils.ChatUtils.addColor
 import com.github.noamm9.utils.NumbersUtils.times
+import com.github.noamm9.utils.render.Render2D.visualOrder
 import com.github.noamm9.utils.render.RenderHelper.width
+import net.minecraft.client.gui.Font
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
+import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.Shapes
-import org.joml.Matrix4f
 import java.awt.Color
 import kotlin.math.cos
 import kotlin.math.sin
@@ -58,7 +61,7 @@ object Render3D {
     ) {
         matrixStack.pushPose()
         matrixStack.translate(camera.pos.reverse())
-        val pose = uMatrixStack()
+        val pose = pose()
         val buffer = RenderBatcher.circleBatch(phase)
 
         val r = color.red / 255f
@@ -127,8 +130,8 @@ object Render3D {
 
         matrixStack.pushPose()
         matrixStack.translate(center.x - cameraPos.x, center.y - cameraPos.y, center.z - cameraPos.z)
-        matrixStack.mulPose(camera.orientation)
-        val pose = uMatrixStack()
+        matrixStack.rotateCompat(camera.orientation)
+        val pose = pose()
         val buffer = RenderBatcher.filledBatch(phase)
 
         val r = color.red / 255f
@@ -159,9 +162,6 @@ object Render3D {
 
             buffer.vertex(pose, i1x, i1y, 0f, r, g, b, a)
             buffer.vertex(pose, o1x, o1y, 0f, r, g, b, a)
-            buffer.vertex(pose, o2x, o2y, 0f, r, g, b, a)
-
-            buffer.vertex(pose, i1x, i1y, 0f, r, g, b, a)
             buffer.vertex(pose, o2x, o2y, 0f, r, g, b, a)
             buffer.vertex(pose, i2x, i2y, 0f, r, g, b, a)
         }
@@ -223,7 +223,7 @@ object Render3D {
 
         matrixStack.pushPose()
         matrixStack.translate(camera.pos.reverse())
-        val pose = uMatrixStack()
+        val pose = pose()
 
         if (fill) RenderBatcher.filledBatch(phase).addFilledBoxVertices(
             pose,
@@ -232,11 +232,12 @@ object Render3D {
             fillColor.green / 255f, fillColor.blue / 255f, fillColor.alpha / 255f
         )
 
+        val outlineAlpha = if (fill && fillColor === outlineColor) 1f else outlineColor.alpha / 255f
         if (outline) RenderBatcher.lineBatch(phase).addLineBoxVertices(
             pose,
             minX,
             minY, minZ, maxX, maxY, maxZ, outlineColor.red / 255f,
-            outlineColor.green / 255f, outlineColor.blue / 255f, 1f, lineWidth.toFloat()
+            outlineColor.green / 255f, outlineColor.blue / 255f, outlineAlpha, lineWidth.toFloat()
         )
 
         matrixStack.popPose()
@@ -266,12 +267,14 @@ object Render3D {
 
         matrixStack.pushPose()
         matrixStack.translate(dx, dy, dz)
-        matrixStack.mulPose(camera.orientation)
+        matrixStack.rotateCompat(camera.orientation)
         matrixStack.scale(toScale, - toScale, toScale)
 
-        val matrix = Matrix4f(matrixStack.last().pose())
-        for ((i, line) in text.addColor().lineSequence().withIndex())
-            RenderBatcher.addText(matrix, line, - line.width() / 2f, i * 9f, color.rgb, phase)
+        for ((i, line) in text.addColor().lineSequence().withIndex()) collector.submitText(
+            matrixStack, - line.width() / 2f, i * 9f, line.visualOrder(), true,
+            if (phase) Font.DisplayMode.SEE_THROUGH else Font.DisplayMode.NORMAL,
+            LightCoordsUtil.FULL_BRIGHT, color.rgb, 0, 0
+        )
 
         matrixStack.popPose()
     }
@@ -287,7 +290,7 @@ object Render3D {
     fun RenderContext.renderRainbowLine(start: Vec3, finish: Vec3, thickness: Number, alpha: Float) {
         matrixStack.pushPose()
         matrixStack.translate(camera.pos.reverse())
-        val pose = uMatrixStack()
+        val pose = pose()
 
         val buffer = RenderBatcher.lineBatch(false)
         val direction = finish.subtract(start).normalize()
@@ -331,7 +334,7 @@ object Render3D {
         matrixStack.translate(camera.pos.reverse())
 
         RenderBatcher.lineBatch(phase).line(
-            uMatrixStack(),
+            pose(),
             start.x.toFloat(), start.y.toFloat(), start.z.toFloat(),
             finish.x.toFloat(), finish.y.toFloat(), finish.z.toFloat(),
             color.red / 255f, color.green / 255f, color.blue / 255f, color.alpha / 255f,
@@ -347,7 +350,7 @@ object Render3D {
 
         val cameraPoint = camera.pos.add(Vec3.directionFromRotation(camera.xRot, camera.yRot))
         RenderBatcher.lineBatch(phase = true).line(
-            uMatrixStack(),
+            pose(),
             cameraPoint.x.toFloat(), cameraPoint.y.toFloat(), cameraPoint.z.toFloat(),
             point.x.toFloat(), point.y.toFloat(), point.z.toFloat(),
             color.red / 255f, color.green / 255f, color.blue / 255f, 1f,
