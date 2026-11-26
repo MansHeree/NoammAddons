@@ -1,29 +1,24 @@
 package com.github.noamm9.ui.clickgui.components
 
-import com.mojang.blaze3d.platform.InputConstants
-
-import com.github.noamm9.NoammAddons.MOD_NAME
-import com.github.noamm9.features.Feature
-import com.github.noamm9.features.FeatureManager
-import com.github.noamm9.features.IFeatureScreen
+import com.github.noamm9.NoammAddons.mc
+import com.github.noamm9.features.*
 import com.github.noamm9.features.impl.dev.ClickGui
 import com.github.noamm9.ui.clickgui.*
 import com.github.noamm9.ui.clickgui.components.settings.Style
 import com.github.noamm9.ui.clickgui.enums.CategoryType
-import com.github.noamm9.ui.notification.NotificationManager
 import com.github.noamm9.ui.utils.Animation
 import com.github.noamm9.utils.ColorUtils.withAlpha
-import com.github.noamm9.utils.GuiUtils
 import com.github.noamm9.utils.render.Render2D.drawCenteredString
 import com.github.noamm9.utils.render.Render2D.drawRect
 import com.github.noamm9.utils.render.Render2D.scissor
 import com.github.noamm9.utils.render.RenderHelper.width
+import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import java.awt.Color
 
 class CategoryPanel(val category: CategoryType, var x: Int, var y: Int, private val screen: ClickGuiScreen) {
-    private companion object {
-        const val WIDTH = 110
+    companion object {
+        const val WIDTH = 112
         const val HEADER_HEIGHT = 22
         const val BUTTON_HEIGHT = 16
         const val MAX_DISPLAY_HEIGHT = 350
@@ -71,13 +66,18 @@ class CategoryPanel(val category: CategoryType, var x: Int, var y: Int, private 
 
             var currentY = y + HEADER_HEIGHT - scrollOffset.toInt()
 
-            context.scissor(x, y + HEADER_HEIGHT, WIDTH, currentScissorHeight)
+            context.scissor(x - 4, y + HEADER_HEIGHT, WIDTH + 8, currentScissorHeight)
 
+            val onConfigWindow = screen.isMouseOverConfigWindow(mouseX, mouseY)
+            var hovered: Feature? = null
             filteredFeatures.forEach { feature ->
                 if (currentY + BUTTON_HEIGHT > y + HEADER_HEIGHT && currentY < y + HEADER_HEIGHT + visibleHeight) {
-                    val isHovered = mouseX >= x && mouseX <= x + WIDTH &&
+                    val isHovered = ! onConfigWindow &&
+                        mouseX >= x && mouseX <= x + WIDTH &&
                         mouseY >= currentY && mouseY <= currentY + BUTTON_HEIGHT &&
                         mouseY >= y + HEADER_HEIGHT && mouseY <= y + HEADER_HEIGHT + visibleHeight
+
+                    if (hovered == null && isHovered) hovered = feature
 
                     context.drawRect(x, currentY, WIDTH, BUTTON_HEIGHT, bodyBg)
 
@@ -86,18 +86,13 @@ class CategoryPanel(val category: CategoryType, var x: Int, var y: Int, private 
                         context.drawRect(x, currentY, 2, BUTTON_HEIGHT, Style.accentColor)
                     }
 
-                    if (isHovered) {
-                        context.drawRect(x, currentY, WIDTH, BUTTON_HEIGHT, hoverColor)
-                    }
-
-                    context.drawCenteredString(feature.name, x + WIDTH / 2, currentY + 4)
-
-                    if (isHovered && ! screen.isMouseOverConfigWindow(mouseX, mouseY)) {
-                        TooltipManager.hover(feature.description, mouseX, mouseY)
-                    }
+                    if (hovered == feature) context.drawRect(x, currentY, WIDTH, BUTTON_HEIGHT, hoverColor)
+                    context.drawCenteredString(feature.name, x + WIDTH / 2, currentY + BUTTON_HEIGHT / 2 - mc.font.lineHeight / 2)
+                    if (hovered == feature) TooltipManager.hover(feature.description, mouseX, mouseY)
                 }
                 currentY += BUTTON_HEIGHT
             }
+
             context.disableScissor()
 
             if (maxScroll > 0 && ! collapsed) {
@@ -192,10 +187,6 @@ class CategoryPanel(val category: CategoryType, var x: Int, var y: Int, private 
     }
 
     fun openFeature(feature: Feature) {
-        if (feature is IFeatureScreen) {
-            if (feature.enabled) GuiUtils.setScreen(feature.createScreen())
-            else NotificationManager.push("$MOD_NAME - ClickGui", "&fEnable &b${feature.name} &ffirst to open the settings!")
-        }
-        else if (feature.configSettings.isNotEmpty()) screen.openFeatureWindow(feature)
+        if (feature is IFeatureWindow || feature.configSettings.isNotEmpty()) screen.openFeatureWindow(feature)
     }
 }
