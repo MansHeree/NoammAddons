@@ -1,0 +1,6 @@
+These files come unchanged from Skyblocker (https://github.com/SkyblockerMod/Skyblocker), which is licensed under the
+GNU Lesser General Public License v3.0:
+- assets/noammaddons/textures/gui/skyblocker_item_background_circular.png, textures/gui/skyblocker_item_background_square.png
+  (Skyblocker's textures/gui/sprites/item_background_circular.png and item_background_square.png)
+- assets/noammaddons/textures/gui/sprites/vanilla_mana/*.png (Skyblocker's textures/gui/sprites/bars/vanilla_mana/)
+The Vanilla Mana Bar feature (features/impl/visual/VanillaManaBar.kt) is ported from Skyblocker's VanillaStyleManaBar.
