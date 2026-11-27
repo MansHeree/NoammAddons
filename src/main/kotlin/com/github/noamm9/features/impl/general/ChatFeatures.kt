@@ -109,8 +109,10 @@ object ChatFeatures: Feature(jsonName = "Chat", description = "Useful tweaks for
         }
 
         register<PrintMessageEvent> {
-            if (! removeUselessMessages.value) return@register
             val msg = event.unformattedText
+            // (your own hiders, from /na chathider, work without Remove useless messages)
+            if (msg.isNotBlank() && customHiders.get().any { it.matches(msg) }) return@register event.cancel()
+            if (! removeUselessMessages.value) return@register
 
             if (msg.isBlank()) {
                 if (lastMessageBlank) event.cancel()
@@ -118,7 +120,7 @@ object ChatFeatures: Feature(jsonName = "Chat", description = "Useful tweaks for
                 return@register
             }
 
-            if (uselessMessages.any { it.matches(msg) } || customHiders.get().any { it.matches(msg) }) return@register event.cancel()
+            if (uselessMessages.any { it.matches(msg) }) return@register event.cancel()
 
             lastMessageBlank = false
         }

@@ -21,9 +21,13 @@ import net.minecraft.world.item.ItemStack
 object ItemRarityFeature: Feature(name = "Item Rarity", description = "Draws the rarity of item behind the slot.") {
     @JvmStatic val drawOnHotbar by ToggleSetting("Draw on Hotbar", true)
     private val rarityOpacity by SliderSetting("Rarity Opacity", 30f, 10f, 100f, 1f)
-    private val style by DropdownSetting("Rarity Style", 0, listOf("Filled", "Outline", "Filled Outline", "Circle"))
-    private val colorStyle by DropdownSetting("Color Style", 0, listOf("Default", "Hypixel"))
+    private val style by DropdownSetting("Rarity Style", 0, listOf("Filled", "Outline", "Filled Outline", "Circle", "Skyblocker Circle", "Skyblocker Square"))
+    private val colorStyle by DropdownSetting("Color Style", 0, listOf("Default", "Hypixel", "Skyblocker"))
     private val circleTexture = Identifier.fromNamespaceAndPath(MOD_ID, "textures/gui/circle.png")
+
+    // (Skyblocker's item backgrounds, LGPL-3.0: https://github.com/SkyblockerMod/Skyblocker)
+    private val skyblockerCircle = Identifier.fromNamespaceAndPath(MOD_ID, "textures/gui/skyblocker_item_background_circular.png")
+    private val skyblockerSquare = Identifier.fromNamespaceAndPath(MOD_ID, "textures/gui/skyblocker_item_background_square.png")
 
     override fun init() {
         register<ContainerEvent.Render.Slot.Pre> {
@@ -38,7 +42,11 @@ object ItemRarityFeature: Feature(name = "Item Rarity", description = "Draws the
 
         val rarity = ItemUtils.getRarity(stack)
         if (rarity == ItemRarity.NONE) return
-        val rarityColor = if (colorStyle.value == 1) ItemRarity.getHypixelColor(rarity) else rarity.color
+        val rarityColor = when (colorStyle.value) {
+            1 -> ItemRarity.getHypixelColor(rarity)
+            2 -> ItemRarity.getSkyblockerColor(rarity)
+            else -> rarity.color
+        }
         val color = rarityColor.withAlpha(rarityOpacity.value / 100)
 
         if (checkSlot(x, y, - 1)) when (style.value) {
@@ -50,6 +58,8 @@ object ItemRarityFeature: Feature(name = "Item Rarity", description = "Draws the
             }
 
             3 -> ctx.drawTexture(circleTexture, x, y, 16, 16, color)
+            4 -> ctx.drawTexture(skyblockerCircle, x, y, 16, 16, color)
+            5 -> ctx.drawTexture(skyblockerSquare, x, y, 16, 16, color)
         }
     }
 }

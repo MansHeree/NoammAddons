@@ -53,6 +53,20 @@ enum class ItemRarity(val baseColor: ChatFormatting) {
             NONE -> rarity.color
         }
 
+        // (Skyblocker's rarity colours, from its SkyblockItemRarity and SkyBlockColors)
+        fun getSkyblockerColor(rarity: ItemRarity) = when (rarity) {
+            COMMON -> Color(0xFFFFFF)
+            UNCOMMON -> Color(0x55FF55)
+            RARE -> Color(0x459BFF)
+            EPIC -> Color(0xA335EE)
+            LEGENDARY -> Color(0xFF9000)
+            MYTHIC -> Color(0xFF55FF)
+            DIVINE, SUPREME -> Color(0x55FFFF)
+            ULTIMATE -> Color(0xD13228)
+            SPECIAL, VERY_SPECIAL -> Color(0xFF5555)
+            NONE -> rarity.color
+        }
+
         fun fromName(name: String?) = entries.firstOrNull { it != NONE && it.name.equals(name, ignoreCase = true) } ?: NONE
     }
 }

@@ -1,0 +1,4 @@
+skyblocker_item_background_circular.png and skyblocker_item_background_square.png are Skyblocker's item background
+sprites (item_background_circular.png, item_background_square.png), copied unchanged from
+https://github.com/SkyblockerMod/Skyblocker (src/main/resources/assets/skyblocker/textures/gui/sprites/).
+Skyblocker is licensed under the GNU Lesser General Public License v3.0.
