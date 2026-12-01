@@ -116,10 +116,10 @@ object WardrobeKeybinds: Feature("Make it possible to bind armor slots to your k
     fun closeAfterReopen() {
         ThreadUtils.setTimeout(3000) { pendingAutoClose = false }
         pendingAutoClose = true
-        // the tick after the click; the reopen it brings is still caught (and closed a tick after it opens)
-        ThreadUtils.scheduledTask(0) {
-            val p = mc.player ?: return@scheduledTask
-            if (! inWardrobeMenu || p.containerMenu === p.inventoryMenu) return@scheduledTask
+        // a whole tick after the click; the reopen it brings is still caught (and closed a tick after it opens)
+        MenuCloser.aTickLater {
+            val p = mc.player ?: return@aTickLater
+            if (! inWardrobeMenu || p.containerMenu === p.inventoryMenu) return@aTickLater
             val keep = pendingAutoClose
             p.closeContainer()
             pendingAutoClose = keep

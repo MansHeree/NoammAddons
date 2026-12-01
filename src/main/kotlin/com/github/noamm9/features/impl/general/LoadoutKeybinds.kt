@@ -120,10 +120,10 @@ object LoadoutKeybinds: Feature("Allows you to bind loadout slots to your keyboa
     }
 
     //#if CHEAT
-    /** The loadout menu, closed the tick after the click; the reopen the click brings is still caught (and closed a tick after it opens). */
-    private fun closeNextTick() = ThreadUtils.scheduledTask(0) {
-        val p = mc.player ?: return@scheduledTask
-        if (! inLoadoutMenu || p.containerMenu === p.inventoryMenu) return@scheduledTask
+    /** The loadout menu, closed a whole tick after the click; the reopen the click brings is still caught (and closed a tick after it opens). */
+    private fun closeNextTick() = MenuCloser.aTickLater {
+        val p = mc.player ?: return@aTickLater
+        if (! inLoadoutMenu || p.containerMenu === p.inventoryMenu) return@aTickLater
         val keep = pendingAutoClose
         p.closeContainer()
         pendingAutoClose = keep
