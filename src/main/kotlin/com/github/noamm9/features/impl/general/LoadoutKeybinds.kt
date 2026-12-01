@@ -72,8 +72,8 @@ object LoadoutKeybinds: Feature("Allows you to bind loadout slots to your keyboa
             val packet = event.packet as? ClientboundOpenScreenPacket ?: return@register
             if (! packet.title.unformattedText.matches(loadoutMenuRegex)) return@register
 
-            player.closeContainer()
             pendingAutoClose = false
+            MenuCloser.closeLater()
         }
         //#endif
 
@@ -112,12 +112,23 @@ object LoadoutKeybinds: Feature("Allows you to bind loadout slots to your keyboa
         lastClick = System.currentTimeMillis()
         //#if CHEAT
         if (closeAfterUse.value && ! keepOpenSlots["Slot ${index + 1}"]) {
-            player.closeContainer()
             ThreadUtils.setTimeout(3000) { pendingAutoClose = false }
             pendingAutoClose = true
+            closeNextTick()
         }
         //#endif
     }
+
+    //#if CHEAT
+    /** The loadout menu, closed the tick after the click; the reopen the click brings is still caught (and closed a tick after it opens). */
+    private fun closeNextTick() = ThreadUtils.scheduledTask(0) {
+        val p = mc.player ?: return@scheduledTask
+        if (! inLoadoutMenu || p.containerMenu === p.inventoryMenu) return@scheduledTask
+        val keep = pendingAutoClose
+        p.closeContainer()
+        pendingAutoClose = keep
+    }
+    //#endif
 
     private fun isSlotEquipable(slot: Int) = player.containerMenu.getSlot(slot).takeIf(Slot::hasItem)?.item?.lore?.any { it.contains("Left-click to equip!") } ?: false
 }

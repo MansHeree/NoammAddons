@@ -15,6 +15,7 @@ import com.github.noamm9.utils.ChatUtils.removeFormatting
 import com.github.noamm9.utils.ChatUtils.unformattedText
 import com.github.noamm9.utils.ColorUtils.withAlpha
 import com.github.noamm9.utils.GuiUtils
+import com.github.noamm9.utils.MenuCloser
 import com.github.noamm9.utils.items.ItemUtils.lore
 import com.github.noamm9.utils.render.ItemRenderer
 import com.github.noamm9.utils.render.Render2D.drawAnnularSegment
@@ -132,7 +133,7 @@ object PetMenu: Feature("Replaces the Pets inventory with a custom pet wheel."),
             if (! isActive()) return@register
             if (clicked) {
                 clicked = false
-                player.closeContainer()
+                MenuCloser.closeLater()
             }
 
             if (handleKeybind(event.screen, event.key, mouse = false)) event.cancel()
@@ -312,7 +313,7 @@ object PetMenu: Feature("Replaces the Pets inventory with a custom pet wheel."),
 
         lastClickAt = now
         GuiUtils.clickSlot(slotIndex, GuiUtils.ButtonType.LEFT)
-        if (NoammAddons.isCheat) player.closeContainer() else clicked = true
+        if (NoammAddons.isCheat) MenuCloser.closeLater(screen.menu) else clicked = true
     }
 
     private fun wheelLayout(segmentCount: Int): WheelLayout {

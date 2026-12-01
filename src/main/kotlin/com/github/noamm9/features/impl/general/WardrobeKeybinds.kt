@@ -67,7 +67,7 @@ object WardrobeKeybinds: Feature("Make it possible to bind armor slots to your k
             if (! packet.title.unformattedText.matches(wardrobeMenuRegex)) return@register
 
             pendingAutoClose = false
-            player.closeContainer()
+            MenuCloser.closeLater()
         }
         //#endif
 
@@ -114,9 +114,16 @@ object WardrobeKeybinds: Feature("Make it possible to bind armor slots to your k
 
     //#if CHEAT
     fun closeAfterReopen() {
-        player.closeContainer()
         ThreadUtils.setTimeout(3000) { pendingAutoClose = false }
         pendingAutoClose = true
+        // the tick after the click; the reopen it brings is still caught (and closed a tick after it opens)
+        ThreadUtils.scheduledTask(0) {
+            val p = mc.player ?: return@scheduledTask
+            if (! inWardrobeMenu || p.containerMenu === p.inventoryMenu) return@scheduledTask
+            val keep = pendingAutoClose
+            p.closeContainer()
+            pendingAutoClose = keep
+        }
     }
     //#endif
 }

@@ -195,7 +195,7 @@ object PlayerUtils: ISelfInit, Shortcuts {
         LeapMenu.players.find { it?.player?.name == leapTarget.name }?.let { target ->
             modMessage("Leaping To: &e[${leapTarget.clazz.name[0]}] &a${leapTarget.name}")
             GuiUtils.clickSlot(target.slotIndex, GuiUtils.ButtonType.LEFT)
-            player.closeContainer()
+            // no close: the server closes the menu as you leap
         }
     }
 
@@ -222,13 +222,14 @@ object PlayerUtils: ISelfInit, Shortcuts {
                     val item = con.filter { it.index in con.size - 36 until con.size }.find { slot ->
                         awaiting4EQ.any(slot.item.skyblockId::contains)
                     } ?: run {
-                        player.closeContainer()
+                        MenuCloser.closeLater()
                         return@schedule modMessage("&cCould not find any of the items. ${awaiting4EQ.joinToString(", ")}")
                     }
 
                     GuiUtils.clickSlot(item.index, GuiUtils.ButtonType.LEFT)
                     awaiting4EQ = emptyList()
-                    player.closeContainer()
+                    // the tick after the click, as a hand would
+                    MenuCloser.closeLater()
                 }
 
                 "spirit leap" if awaitingLeap != null -> Scheduler.schedule(100) {
@@ -236,11 +237,11 @@ object PlayerUtils: ISelfInit, Shortcuts {
                     awaitingLeap = null
 
                     LeapMenu.updateLeapMenu()
-                    LeapMenu.players.find { it?.player?.name == leapTarget.name }?.let { target ->
-                        modMessage("Leaping To: &e[${leapTarget.clazz.name[0]}] &a${leapTarget.name}")
-                        GuiUtils.clickSlot(target.slotIndex, GuiUtils.ButtonType.LEFT)
-                    }
-                    player.closeContainer()
+                    val target = LeapMenu.players.find { it?.player?.name == leapTarget.name }
+                    // nobody to leap to: the menu's closed a tick later; a leap: the server closes it as you leap
+                    if (target == null) return@schedule MenuCloser.closeLater()
+                    modMessage("Leaping To: &e[${leapTarget.clazz.name[0]}] &a${leapTarget.name}")
+                    GuiUtils.clickSlot(target.slotIndex, GuiUtils.ButtonType.LEFT)
                 }
             }
         }

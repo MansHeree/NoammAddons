@@ -122,8 +122,8 @@ object Secrets: Feature(), IFeatureWindow {
             val packet = event.packet as? ClientboundOpenScreenPacket ?: return@register
             if (! packet.type.equalsOneOf(MenuType.GENERIC_9x3, MenuType.GENERIC_9x6)) return@register
             if (! packet.title.unformattedText.equalsOneOf("Chest", "Large Chest")) return@register
-            ServerboundContainerClosePacket(packet.containerId).send()
             event.isCanceled = true
+            MenuCloser.closeUnshownLater(packet.containerId)
         }
 
         register<TickEvent.Start> {

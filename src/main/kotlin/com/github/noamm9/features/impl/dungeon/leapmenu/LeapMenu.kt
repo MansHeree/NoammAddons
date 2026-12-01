@@ -67,7 +67,6 @@ object LeapMenu: Feature("Custom Leap Menu and leap message"), ICustomMenu {
     data class LeapMenuPlayer(val slotIndex: Int, val player: DungeonPlayer)
 
     val players = Array<LeapMenuPlayer?>(4) { null }
-    private var clicked = false
 
     private val mapLeapAvailable get() = DungeonMap.enabled && MapConfig.mapEnabled.value && ! LocationUtils.inBoss && (! mapLeapAfterBlood.value || DungeonListener.bloodOpenTime != null)
 
@@ -153,10 +152,6 @@ object LeapMenu: Feature("Custom Leap Menu and leap message"), ICustomMenu {
 
         register<ContainerEvent.Keyboard> {
             if (! event.screen.isLeapMenu()) return@register
-            if (clicked) {
-                clicked = false
-                player.closeContainer()
-            }
 
             if (! leapKeybinds.value) return@register
             val index = when (keybindMode.value) {
@@ -174,8 +169,6 @@ object LeapMenu: Feature("Custom Leap Menu and leap message"), ICustomMenu {
             triggerLeap(index)
         }
 
-        register<MainThreadPacketReceivedEvent.Post> { if (event.packet is ClientboundContainerClosePacket) clicked = false }
-        register<PacketEvent.Sent> { if (event.packet is ServerboundContainerClosePacket) clicked = false }
     }
 
     fun updateLeapMenu() {
@@ -238,7 +231,7 @@ object LeapMenu: Feature("Custom Leap Menu and leap message"), ICustomMenu {
 
         SoundUtils.playSound(SoundEvents.UI_BUTTON_CLICK, 0.25f, 1f)
         GuiUtils.clickSlot(entry.slotIndex, GuiUtils.ButtonType.LEFT)
-        if (NoammAddons.isCheat) player.closeContainer() else clicked = true
+        // no close: the server closes the menu as you leap
     }
 
     fun odinSorting(teammates: List<DungeonPlayer>): Array<out DungeonPlayer?> {
