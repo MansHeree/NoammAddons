@@ -18,6 +18,15 @@ const val CURSOR_RESIZE_NESW = org.lwjgl.sdl.SDLMouse.SDL_SYSTEM_CURSOR_NESW_RES
 //~ if <26.3 '(key)' -> '(com.github.noamm9.NoammAddons.mc.window, key)'
 fun isKeyDown(key: Int) = InputConstants.isKeyDown(key)
 
+/** Puts the cursor at ([x], [y]) in the window, in the mouse's own coordinates (MouseHandler.xpos/ypos). */
+fun warpMouse(x: Double, y: Double) {
+    //? if <26.3 {
+    /*org.lwjgl.glfw.GLFW.glfwSetCursorPos(com.github.noamm9.NoammAddons.mc.window.handle(), x, y)
+    *///? } else {
+    org.lwjgl.sdl.SDLMouse.SDL_WarpMouseInWindow(com.github.noamm9.NoammAddons.mc.window.handle(), x.toFloat(), y.toFloat())
+    //? }
+}
+
 fun isMouseDown(button: Int) = run {
     //? if <26.3 {
     /*org.lwjgl.glfw.GLFW.glfwGetMouseButton(com.github.noamm9.NoammAddons.mc.window.handle(), button) == org.lwjgl.glfw.GLFW.GLFW_PRESS

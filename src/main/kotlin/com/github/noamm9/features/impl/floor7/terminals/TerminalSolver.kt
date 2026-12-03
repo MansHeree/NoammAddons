@@ -88,6 +88,8 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
     /** The terminal slot under the mouse in the menu drawn here, set while it draws. */
     var hoveredSlot: Int? = null
         private set
+    /** The menu has been drawn since the terminal opened, so [slotCentre] is where things are on screen. */
+    private var drawn = false
 
     override fun init() {
         register<TerminalEvent.Open> {
@@ -224,6 +226,21 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
 
         ctx.pose().popMatrix()
         Resolution.pop(ctx)
+        drawn = true
+    }
+
+    /** The centre of [slot] (a cell of [handler]'s grid) in the menu drawn here, in the mouse's window coordinates; null until it has been drawn. */
+    fun slotCentre(handler: Terminal, slot: Int): Pair<Double, Double>? {
+        if (! drawn) return null
+        val uiScale = 3f * scale.value
+        val (gridWidth, gridHeight) = handler.gridSize
+        val gap = slotGap.value
+        val cell = 16f + gap
+        val offsetX = Resolution.width / uiScale / 2f - (gridWidth * 16f + (gridWidth - 1) * gap) / 2f
+        val offsetY = Resolution.height / uiScale / 2f - (gridHeight * 16f + (gridHeight - 1) * gap) / 2f
+        val x = (offsetX + (slot % 9 - (cachedMinCol ?: 0)) * cell + 8f) * uiScale
+        val y = (offsetY + (slot / 9 - (cachedMinRow ?: 0)) * cell + 8f) * uiScale
+        return x / Resolution.width * mc.window.screenWidth.toDouble() to y / Resolution.height * mc.window.screenHeight.toDouble()
     }
 
 
@@ -251,6 +268,7 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
         cachedMinCol = null
         cachedMinRow = null
         hoveredSlot = null
+        drawn = false
     }
 
     fun playClickSound() {

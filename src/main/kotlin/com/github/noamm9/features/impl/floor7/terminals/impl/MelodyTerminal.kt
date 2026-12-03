@@ -39,6 +39,9 @@ object MelodyTerminal: Terminal() {
 
     override fun getClickForSlot(slot: Int) = claySlots.getOrNull(slot)?.let(::TerminalClick)
 
+    /** Where row [row]'s button sits in the solver's menu, as a cell (slot number) of its grid. */
+    fun buttonCell(row: Int) = gridSize.first - 1 + row * 9
+
     override fun maxClicks() = gridSize.second
     override fun completedClicks() = buttonRow ?: 0
 
@@ -70,7 +73,7 @@ object MelodyTerminal: Terminal() {
         TerminalSolver.drawSlot(ctx, currentColumnPos.first, currentColumnPos.second, TerminalSolver.indicatorColor.value)
 
         for (i in 0 until gridSize.second) {
-            val (x, y) = getSlotPos(0 * 9 + gridSize.first + i * 9 - 1)
+            val (x, y) = getSlotPos(buttonCell(i))
             val color = if (i == button) baseColor else TerminalSolver.wrongColor.value
             TerminalSolver.drawSlot(ctx, x, y, color)
 
