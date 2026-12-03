@@ -22,6 +22,10 @@ object MelodyTerminal: Terminal() {
     var current: Int? = null
     var correct: Int? = null
 
+    /** The row whose button is under the mouse in the solver's menu, set while it draws. */
+    var hoveredButton: Int? = null
+        private set
+
     override fun onSlotUpdate(items: Map<Int, ItemStack>, title: String, updatedSlot: Int, updatedItem: ItemStack): Boolean {
         if (updatedItem.item != Items.STAINED_GLASS_PANE.lime()) return true
 
@@ -52,6 +56,7 @@ object MelodyTerminal: Terminal() {
     }
 
     override fun render(ctx: GuiGraphicsExtractor, baseColor: Color, getSlotPos: (slot: Int) -> Pair<Float, Float>, mx: Float, my: Float, hoveredSlot: KMutableProperty0<Int?>) {
+        hoveredButton = null
         val correctColumn = correct ?: return
         val currentColumn = current ?: return
         val button = buttonRow ?: return
@@ -69,7 +74,10 @@ object MelodyTerminal: Terminal() {
             val color = if (i == button) baseColor else TerminalSolver.wrongColor.value
             TerminalSolver.drawSlot(ctx, x, y, color)
 
-            if (mx in x .. x + slotSize && my in y .. y + slotSize) hoveredSlot.set(i)
+            if (mx in x .. x + slotSize && my in y .. y + slotSize) {
+                hoveredSlot.set(i)
+                hoveredButton = i
+            }
         }
     }
 
@@ -78,5 +86,6 @@ object MelodyTerminal: Terminal() {
         buttonRow = null
         current = null
         correct = null
+        hoveredButton = null
     }
 }

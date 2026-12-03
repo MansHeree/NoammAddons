@@ -8,6 +8,7 @@ import com.github.noamm9.event.priority.EventPriority
 import com.github.noamm9.features.Feature
 import com.github.noamm9.features.impl.floor7.terminals.impl.*
 import com.github.noamm9.features.impl.floor7.terminals.sim.TerminalSimScreen
+import com.github.noamm9.mixin.IAbstractContainerScreen
 import com.github.noamm9.ui.utils.Resolution
 import com.github.noamm9.utils.ThreadUtils
 import com.github.noamm9.utils.dungeons.DungeonListener
@@ -16,12 +17,14 @@ import com.github.noamm9.utils.render.Render2D.drawCenteredString
 import com.github.noamm9.utils.render.RenderHelper.width
 import com.mojang.blaze3d.platform.InputConstants
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 
 object AutoTerminal: Feature("Automatically clicks terminals for you.") {
-    private val autoDelay by RangeSliderSetting("Click Delay", 150 to 150, 80, 500, 5, "ms").withDescription("Fixed delay between clicks in milliseconds.").section("Settings")
+    private val mode by DropdownSetting("Mode", 0, listOf("Auto", "Triggerbot")).withDescription("Auto clicks the whole terminal by itself. Triggerbot clicks only the solution slot under your mouse (Melody: the button you hover, once it lines up), with the same delays and settings").section("Settings")
+    private val autoDelay by RangeSliderSetting("Click Delay", 150 to 150, 80, 500, 5, "ms").withDescription("Fixed delay between clicks in milliseconds.")
     private val offtick by ToggleSetting("Off Tick Clicks").withDescription("Makes the auto check every frame if it can click or not instead of every server tick.")
-    private val clickOrder by DropdownSetting("Click Order", 2, listOf("None", "Random", "Human", "Skizo")).withDescription("Human: Logic pathing. Skizo: Chaotic/Furthest.")
-    private val invwalk by ToggleSetting("Fake InvWalk").withDescription("Draws the Term name and progress on screen rather then the solution")
+    private val clickOrder by DropdownSetting("Click Order", 2, listOf("None", "Random", "Human", "Skizo")).withDescription("Human: Logic pathing. Skizo: Chaotic/Furthest.").showIf { mode.value == 0 }
+    private val invwalk by ToggleSetting("Fake InvWalk").withDescription("Draws the Term name and progress on screen rather then the solution").showIf { mode.value == 0 }
 
     private val autoMelody by ToggleSetting("Melody", true).section("Melody-AutoTerm")
     private val melodyFcDelay by ToggleSetting("First Click Delay", true).showIf { autoMelody.value }
@@ -44,7 +47,7 @@ object AutoTerminal: Feature("Automatically clicks terminals for you.") {
         hudElement(
             "AutoTerminal - FakeInvWalk",
             centered = { true },
-            enabled = { invwalk.value },
+            enabled = { invwalk.value && ! triggerbot },
             shouldDraw = { currentHandler?.enabled() == true }
         ) { ctx, e ->
             val handler = if (e) NumberTerminal else currentHandler !!
@@ -89,7 +92,7 @@ object AutoTerminal: Feature("Automatically clicks terminals for you.") {
         }
 
         register<ScreenEvent.PreRender>(EventPriority.HIGH) {
-            if (! invwalk.value) return@register
+            if (! invwalk.value || triggerbot) return@register
             val handler = currentHandler ?: return@register
             if (handler.enabled()) event.isCanceled = true
         }
@@ -117,6 +120,7 @@ object AutoTerminal: Feature("Automatically clicks terminals for you.") {
         if (current != correct) return
 
         val actualSlot = buttonRow * 9 + 16
+        if (triggerbot && hoveredSlot(handler) != actualSlot) return
         val screen = simScreen
         if (screen == null && lastClickedSlot == actualSlot) return
 
@@ -146,12 +150,40 @@ object AutoTerminal: Feature("Automatically clicks terminals for you.") {
         if (checkFcDelay()) return
         if (offtick.value && simScreen == null && lastClickTick == DungeonListener.currentTime) return
         if (System.currentTimeMillis() - lastClickTime < clickDelay) return
+        if (triggerbot) {
+            handler.triggerClick()
+            return
+        }
 
         lastClickTime = System.currentTimeMillis()
         lastClickTick = DungeonListener.currentTime
         clickDelay = autoDelay.random()
 
         handler.autoClick()
+    }
+
+    /** Clicks the solution slot under the mouse, if it is one; the click delay then counts from this click. */
+    private fun Terminal.triggerClick() {
+        val click = getClickForSlot(hoveredSlot(this) ?: return) ?: return
+        if (lastClickedSlot == click.slotId && this !is RubixTerminal) return
+
+        lastClickTime = System.currentTimeMillis()
+        lastClickTick = DungeonListener.currentTime
+        clickDelay = autoDelay.random()
+
+        lastClickedSlot = click.slotId
+        predict(click)
+        click.click()
+    }
+
+    /** The terminal slot under the mouse: in the solver's menu when it draws this terminal (always in the simulator), else in the chest menu. */
+    private fun hoveredSlot(handler: Terminal): Int? {
+        if (simScreen != null || TerminalSolver.draws(handler)) {
+            return if (handler is MelodyTerminal) MelodyTerminal.hoveredButton?.let(MelodyTerminal.claySlots::getOrNull)
+            else TerminalSolver.hoveredSlot
+        }
+        val screen = mc.gui.screen() as? AbstractContainerScreen<*> ?: return null
+        return (screen as IAbstractContainerScreen).hoveredSlot?.index
     }
 
     private fun Terminal.autoClick() {
@@ -181,6 +213,7 @@ object AutoTerminal: Feature("Automatically clicks terminals for you.") {
         is StartWithTerminal -> autoStartWith.value
     }
 
+    private val triggerbot get() = mode.value == 1
     private val simScreen get() = mc.gui.screen() as? TerminalSimScreen
     private val currentHandler get() = simScreen?.terminal ?: TerminalListener.currentHandler
 

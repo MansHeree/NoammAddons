@@ -85,7 +85,9 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
 
     private var cachedMinCol: Int? = null
     private var cachedMinRow: Int? = null
-    private var hoveredSlot: Int? = null
+    /** The terminal slot under the mouse in the menu drawn here, set while it draws. */
+    var hoveredSlot: Int? = null
+        private set
 
     override fun init() {
         register<TerminalEvent.Open> {
@@ -268,6 +270,9 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
         if (TerminalListener.checkFcDelay()) return
         hoveredClick()?.send()
     }
+
+    /** Draws [handler] in place of the chest menu, so the slot under the mouse is [hoveredSlot] rather than the chest menu's. */
+    fun draws(handler: Terminal) = enabled && handler.enabled()
 
     private fun Terminal.enabled() = when (this) {
         is NumberTerminal -> numbersTerm.value
