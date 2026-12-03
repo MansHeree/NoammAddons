@@ -17,7 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.atomic.AtomicLong
 
-object NoammAPI {
+internal object NoammAPI {
     const val URL = "https://api.noamm.org"
     @Volatile private var sessionExpired = false
     @Volatile private var outdatedWarned = false

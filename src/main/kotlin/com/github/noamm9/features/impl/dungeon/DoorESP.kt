@@ -74,16 +74,25 @@ object DoorESP: Feature(
             val outline = mode.value != 1
             val fill = mode.value != 0
 
+            val fairyEntrance = if (NoammAddons.isCheat) DungeonScanner.doorTiles.find(DungeonTree::isFairyEntrance) else null
+            val fairyEntered = fairyEntrance?.roomTiles?.find { it.data.type == RoomType.FAIRY }
+                ?.state?.equalsOneOf(RoomState.UNDISCOVERED, RoomState.UNOPENED) == false
+
             for (tile in DungeonScanner.doorTiles) {
                 if (tile.type == DoorType.ENTRANCE) continue
                 val isFairy = (NoammAddons.isCheat || ScanUtils.currentRoom?.name == "Fairy") && DungeonTree.isFairy(tile)
+                val isFairyEntrance = tile == fairyEntrance
+                val isFairyExit = NoammAddons.isCheat && DungeonTree.isFairyExit(tile)
+                val isFairyDoor = isFairyEntrance || isFairyExit
+                val opened = if (isFairyEntrance) fairyEntered else tile.opened
+                val state = if (isFairyExit) fairyEntrance?.state ?: tile.state else tile.state
 
-                if (! tile.opened && tile.type.equalsOneOf(DoorType.BLOOD, DoorType.WITHER)) {
+                if (! opened && (tile.type.equalsOneOf(DoorType.BLOOD, DoorType.WITHER) || isFairyDoor)) {
                     if (! brDoors.value) continue
-                    if (hideBrDoors && tile.state == RoomState.UNDISCOVERED && ! isFairy) continue
+                    if (hideBrDoors && state == RoomState.UNDISCOVERED && ! isFairy && ! (isFairyDoor && highlightAllDoors.value)) continue
 
                     val color = when {
-                        NoammAddons.isCheat && DungeonTree.isFairyEntrance(tile) -> fairyDoorColor
+                        isFairyEntrance -> fairyDoorColor
                         tile.type.keys > 0 -> doorKeyColor
                         else -> doorNoKeyColor
                     }
