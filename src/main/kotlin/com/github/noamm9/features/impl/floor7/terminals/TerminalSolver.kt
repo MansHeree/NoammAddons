@@ -12,7 +12,7 @@ import com.github.noamm9.init.types.ICommandProvider
 import com.github.noamm9.init.types.ICustomMenu
 import com.github.noamm9.ui.utils.Resolution
 import com.github.noamm9.utils.*
-import com.github.noamm9.utils.ColorUtils.isVisable
+import com.github.noamm9.utils.ColorUtils.isVisible
 import com.github.noamm9.utils.ColorUtils.withAlpha
 import com.github.noamm9.utils.dungeons.DungeonListener
 import com.github.noamm9.utils.dungeons.enums.TerminalSection
@@ -50,7 +50,7 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
 
     private val soundsEnabled by ToggleSetting("Terminal Sounds", true).section("Sounds")
     private val clickSound = createSoundSettings("Click Sound", SoundEvents.NOTE_BLOCK_PLING.value(), "ClickSound") { soundsEnabled.value }
-    private val complitionSound = createSoundSettings("Completion Sound", SoundEvents.NOTE_BLOCK_HARP.value()) { soundsEnabled.value }
+    private val completionSound = createSoundSettings("Completion Sound", SoundEvents.NOTE_BLOCK_HARP.value()) { soundsEnabled.value }
 
     private val scale by SliderSetting("Custom Menu's Scale", 1f, 0.1f, 2f, 0.01f).section("Settings")
     private val slotGap by SliderSetting("Slot Gap", 0f, 0f, 8f, 0.5f, "px")
@@ -180,9 +180,9 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
         ctx.pose().scale(uiScale, uiScale)
         ctx.pose().translate(offsetX, offsetY)
 
-        if (titleColor.value.isVisable()) ctx.drawCenteredString(handler.displayName, width / 2f, - 15f - pad, color = titleColor.value, scale = 1.2f)
-        if (backgroundColor.value.isVisable()) ctx.drawRect(- pad, - pad, width + pad * 2, height + pad * 2, backgroundColor.value)
-        if (borderColor.value.isVisable()) {
+        if (titleColor.value.isVisible()) ctx.drawCenteredString(handler.displayName, width / 2f, - 15f - pad, color = titleColor.value, scale = 1.2f)
+        if (backgroundColor.value.isVisible()) ctx.drawRect(- pad, - pad, width + pad * 2, height + pad * 2, backgroundColor.value)
+        if (borderColor.value.isVisible()) {
             if (rainbowBorder.value) ctx.drawRainbowBorder(- pad, - pad, width + pad * 2, height + pad * 2, rainbowBorderSpeed.value, borderColor.value.alpha)
             else ctx.drawBorder(- pad, - pad, width + pad * 2, height + pad * 2, borderColor.value)
         }
@@ -276,7 +276,7 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
     }
 
     fun playCompSound() {
-        if (soundsEnabled.value) complitionSound.invoke()
+        if (soundsEnabled.value) completionSound.invoke()
     }
 
     fun Terminal.hoveredClick(): TerminalClick? {

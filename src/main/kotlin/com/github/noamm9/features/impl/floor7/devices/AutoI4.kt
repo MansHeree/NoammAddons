@@ -36,7 +36,7 @@ object AutoI4: Feature("Fully Automated I4") {
     private val rodSetting by ToggleSetting("Auto Rod", true).section("Actions")
     private val maskSetting by ToggleSetting("Auto Mask", true)
     private val leapSetting by ToggleSetting("Auto Leap", true)
-    private val leapToMelody by ToggleSetting("Leap To Melody").showIf { leapSetting.value }.withDescription("AutoLeaps to however has melody terminal open. overwrites the 'Leap Priority' option")
+    private val leapToMelody by ToggleSetting("Leap To Melody").showIf { leapSetting.value }.withDescription("AutoLeaps to whoever has melody terminal open. overwrites the 'Leap Priority' option")
     private val leapPriorities = listOf(DungeonClass.Tank, DungeonClass.Mage, DungeonClass.Healer, DungeonClass.Archer)
 
     private val swapOrder by DropdownSetting("Swap Order", 0, listOf("Rod First", "Mask First")).showIf { rodSetting.value && maskSetting.value }
@@ -77,7 +77,7 @@ object AutoI4: Feature("Fully Automated I4") {
             if (debuffSetting.value && msg == STORM_DEATH_MESSAGE) debuffTimer.set(0)
             else if (msg == GOLDER_START_MESSAGE) {
                 resetDebuff()
-                holdTerm()
+                if (I4Helper.isOnDev()) holdTerm()
                 ThreadUtils.setTimeout(30_000L) { tickTimer.set(- 1) }
                 tickTimer.set(0)
             }
@@ -348,7 +348,7 @@ object AutoI4: Feature("Fully Automated I4") {
         queue(4, false, ::saveLeap)
     }
 
-    private fun holdTerm() = PlayerUtils.findHotbarSlot { it.skyblockId == "TERMINATOR" }?.let(PlayerUtils::swapToSlot)
+    private fun holdTerm() = PlayerUtils.findHotbarSlot { it.skyblockId in PlayerUtils.terminatorsIds }?.let(PlayerUtils::swapToSlot)
     private fun resetDebuff() = run { if (debuffTimer.getAndSet(- 1) in LB_POOL_TICK .. GOLDOR_START_TICKS - releaseTick.value) mc.options.keyUse.isDown = false }
 
     private fun reset() {

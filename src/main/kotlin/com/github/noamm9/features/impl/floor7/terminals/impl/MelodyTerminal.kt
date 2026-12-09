@@ -37,7 +37,7 @@ object MelodyTerminal: Terminal() {
         return true
     }
 
-    override fun getClickForSlot(slot: Int) = claySlots.getOrNull(slot)?.let(::TerminalClick)
+    override fun getClickForSlot(slot: Int) = slot.takeIf { it in claySlots }?.let(::TerminalClick)
 
     /** Where row [row]'s button sits in the solver's menu, as a cell (slot number) of its grid. */
     fun buttonCell(row: Int) = gridSize.first - 1 + row * 9
@@ -78,7 +78,7 @@ object MelodyTerminal: Terminal() {
             TerminalSolver.drawSlot(ctx, x, y, color)
 
             if (mx in x .. x + slotSize && my in y .. y + slotSize) {
-                hoveredSlot.set(i)
+                hoveredSlot.set(claySlots[i])
                 hoveredButton = i
             }
         }
