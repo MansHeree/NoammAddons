@@ -20,23 +20,23 @@ import net.fabricmc.loader.api.FabricLoader
 import java.net.URI
 import java.nio.file.*
 import java.security.MessageDigest
+import java.time.OffsetDateTime
 import java.util.*
 import java.util.concurrent.*
 import kotlin.io.path.*
-import kotlin.time.Instant
 
 object UpdateChecker: Feature(
-    "Checks GitHub for new releases or Action builds of the mod.",
+    "Checks this fork's GitHub for new releases or Action builds.",
     toggled = true
 ) {
-    val source by DropdownSetting("Update Source", 0, listOf("Releases", "Action Builds")).withDescription("Releases checks the latest published GitHub release. Action Builds checks the latest successful CI build.")
-    val autoUpdate by ToggleSetting("Auto Update").withDescription("Downloads new releases or Action builds in the background and installs them when you close the game.")
+    val source by DropdownSetting("Update Source", 0, listOf("Releases", "Action Builds")).withDescription("Releases checks the latest published GitHub release. Action Builds checks the latest successful build of the custom branch.")
+    val autoUpdate by ToggleSetting("Auto Update").withDescription("Downloads new releases in the background and installs them when you close the game. Action builds are only announced: GitHub needs a login to download them.")
     val check by ButtonSetting("Check For Updates") { ThreadUtils.async { runCheck(true) } }.withDescription("Manually checks using the source selected above.")
     val openPage by ButtonSetting("Open Latest Build/Release") { openPage() }.withDescription("Opens the latest release or Actions run page in your browser.")
 
-    private const val RELEASE_URL = "https://api.noamm.org/na/data/release"
-    private const val ACTION_URL = "https://api.noamm.org/na/data/action"
-    private const val ARTIFACT_URL = "$ACTION_URL/artifact"
+    private const val REPO = "MansHeree/NoammAddons"
+    private const val RELEASE_URL = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val ACTION_URL = "https://api.github.com/repos/$REPO/actions/workflows/custom-build.yml/runs?branch=custom&status=success&per_page=1"
     private val title = "$MOD_NAME $name"
     private var page: String? = null
     @Volatile private var pendingUpdate: PendingUpdate? = null
@@ -62,40 +62,31 @@ object UpdateChecker: Feature(
 
     private suspend fun checkReleases(manual: Boolean) {
         val release = WebUtils.getAs<Release>(RELEASE_URL).getOrThrow()
-        val releaseMillis = Instant.parse(release.created_at).toEpochMilliseconds()
-        val remoteVersion = release.tag_name
         page = release.html_url
 
-        when {
-            (BuildInfo.isCiBuild && releaseMillis > BuildInfo.builtAt) || isNewerVersion(remoteVersion, MOD_VERSION) -> {
-                if (autoUpdate.value && downloadUpdate(remoteVersion, release.assets)) return
-                val suffix = if (BuildInfo.isCiBuild) " (old action build)" else ""
-                NotificationManager.push(
-                    title,
-                    "NoammAddons $remoteVersion is out, you're on $MOD_VERSION.$suffix",
-                    6000L
-                )
-            }
-
-            manual -> NotificationManager.push(title, "You're already up to date ($MOD_VERSION).")
+        // (GitHub dates a release by the commit it was made from)
+        if (! BuildInfo.isOlderThan(release.created_at)) {
+            if (manual) NotificationManager.push(title, "You're already up to date ($MOD_VERSION).")
+            return
         }
+
+        if (autoUpdate.value && downloadUpdate(release.tag_name, release.assets)) return
+        NotificationManager.push(title, "NoammAddons ${release.tag_name} is out, you're on an older build ($MOD_VERSION).", 6000L)
     }
 
     private suspend fun checkActionBuilds(manual: Boolean) {
-        val latest = WebUtils.getAs<Action>(ACTION_URL).getOrThrow().workflow_runs.firstOrNull() ?: return
-        val latestMillis = Instant.parse(latest.created_at).toEpochMilliseconds()
+        val latest = WebUtils.getAs<Action>(ACTION_URL).getOrThrow().workflow_runs.firstOrNull() ?: run {
+            if (manual) NotificationManager.push(title, "There are no Action builds yet.")
+            return
+        }
         page = latest.html_url
 
-        if (latestMillis <= BuildInfo.builtAt) {
+        if (! BuildInfo.isOlderThan(latest.head_commit.timestamp)) {
             if (manual) NotificationManager.push(title, "You're already running the latest Action build.")
             return
         }
 
-        val sha = latest.head_sha.take(7)
-        val assets = latest.artifacts.map { Asset(it.name, "$ARTIFACT_URL/${it.id}", it.digest) }
-        if (autoUpdate.value && downloadUpdate(sha, assets)) return
-
-        NotificationManager.push(title, "A new Action build ($sha).", 6000L)
+        NotificationManager.push(title, "A new Action build (${latest.head_sha.take(7)}): Open Latest Build/Release to download it.", 6000L)
     }
 
     private suspend fun downloadUpdate(version: String, assets: List<Asset>): Boolean {
@@ -150,31 +141,17 @@ object UpdateChecker: Feature(
         if (update.current != update.target) update.current.deleteIfExists()
     }
 
-    private fun isNewerVersion(remote: String, local: String): Boolean {
-        val r = remote.split(".").map(String::toInt)
-        val l = local.split(".").map(String::toInt)
-
-        for (i in 0 until maxOf(r.size, l.size)) {
-            val rv = r.getOrNull(i) ?: 0
-            val lv = l.getOrNull(i) ?: 0
-            if (rv != lv) return rv > lv
-        }
-
-        return false
-    }
-
     private fun openPage() {
-        val repo = "Noamm9/NoammAddons"
-        val releases = "https://github.com/$repo/releases/latest"
-        val actions = "https://github.com/$repo/actions"
+        val releases = "https://github.com/$REPO/releases/latest"
+        val actions = "https://github.com/$REPO/actions/workflows/custom-build.yml?query=branch%3Acustom"
         openUri(URI(page ?: (if (source.value == 0) releases else actions)))
     }
 
     @Serializable private data class Release(val tag_name: String, val html_url: String, val created_at: String, val assets: List<Asset> = emptyList())
     @Serializable private data class Asset(val name: String, val browser_download_url: String, val digest: String? = null)
     @Serializable private data class Action(val workflow_runs: List<Run>)
-    @Serializable private data class Run(val head_sha: String, val html_url: String, val created_at: String, val artifacts: List<Artifact> = emptyList())
-    @Serializable private data class Artifact(val id: Long, val name: String, val digest: String? = null)
+    @Serializable private data class Run(val head_sha: String, val html_url: String, val head_commit: Commit)
+    @Serializable private data class Commit(val timestamp: String)
     private data class PendingUpdate(val version: String, val download: Path, val current: Path, val target: Path)
 
     object BuildInfo {
@@ -182,14 +159,16 @@ object UpdateChecker: Feature(
             get() = FabricLoader.getInstance().getModContainer(MOD_ID).orElse(null)
                 ?.origin?.paths?.singleOrNull()?.takeIf { it.isRegularFile() && it.extension == "jar" }
 
-        val isCiBuild: Boolean
-        val builtAt: Long
+        /** When the commit this jar was built from was made (ms); 0 if the build couldn't tell. */
+        val commitTime: Long
 
         init {
             val props = Properties()
             BuildInfo::class.java.classLoader.getResourceAsStream("build-info.properties")?.use(props::load)
-            isCiBuild = props.getProperty("ci")?.toBoolean() ?: false
-            builtAt = if (isCiBuild) props.getProperty("built_at")?.toLongOrNull() ?: 0L else 0L
+            commitTime = props.getProperty("commit_time")?.toLongOrNull() ?: 0L
         }
+
+        /** Whether a commit made at [time] (ISO 8601) is newer than this jar's. Never when this jar doesn't know its own. */
+        fun isOlderThan(time: String) = commitTime > 0L && OffsetDateTime.parse(time).toInstant().toEpochMilli() > commitTime
     }
 }

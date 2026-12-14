@@ -163,11 +163,23 @@ fun ProcessResources.writeNestedJarMetadata() {
     }
 }
 
+// When the commit this build is made from was made (ms): the in-game updater only offers releases and builds of newer ones.
+val commitTime: Provider<String> =
+    if (rootDir.resolve(".git").exists()) providers.exec {
+        workingDir(rootDir)
+        commandLine("git", "-c", "log.showSignature=false", "show", "-s", "--format=%ct", "HEAD")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.map { ((it.trim().toLongOrNull() ?: 0L) * 1000).toString() }
+    else providers.provider { "0" }
+
 fun ProcessResources.writeBuildInfo() {
+    val madeAt = commitTime
+    inputs.property("commit_time", madeAt)
     doLast {
         val props = Properties()
         props.setProperty("ci", (System.getenv("GITHUB_ACTIONS") == "true").toString())
         props.setProperty("built_at", System.currentTimeMillis().toString())
+        props.setProperty("commit_time", madeAt.get())
         destinationDir.resolve("build-info.properties").outputStream().use { props.store(it, null) }
     }
 }
