@@ -1,6 +1,8 @@
 # NoammAddons 26.3
 
 [![Custom build](https://img.shields.io/github/actions/workflow/status/MansHeree/NoammAddons/custom-build.yml?branch=custom&label=build&style=for-the-badge&logo=github)](https://github.com/MansHeree/NoammAddons/actions/workflows/custom-build.yml?query=branch%3Acustom)
+![online now](https://img.shields.io/endpoint?url=https%3A%2F%2Fmod-users.mansheree.workers.dev%2Fbadge%2Fnoamm%2Fonline&style=for-the-badge)
+![total users](https://img.shields.io/endpoint?url=https%3A%2F%2Fmod-users.mansheree.workers.dev%2Fbadge%2Fnoamm%2Ftotal&style=for-the-badge)
 [![Discord](https://img.shields.io/discord/1281979747605418024?color=5865F2&logo=discord&logoColor=white&style=for-the-badge)](https://discord.gg/pj9mQGxMxB)
 
 > 26.3 port of the greatest skyblock mod ever!
