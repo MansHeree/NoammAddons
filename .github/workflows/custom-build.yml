@@ -1,0 +1,80 @@
+name: Custom build
+
+# Builds and tests both variants for every Minecraft version on each push to this fork's custom branch, and puts the jars
+# on the run's page. (build.yml is upstream's and only runs for their branch.)
+
+on:
+  push:
+    branches: [custom]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: custom-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build variants
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Build and test every variant
+        run: ./gradlew build --build-cache --stacktrace
+
+      - name: Name the jars after this commit
+        run: |
+          mkdir jars
+          for jar in build/libs/NoammAddons-*.jar; do
+            cp "$jar" "jars/$(basename "$jar" .jar)-custom-${GITHUB_SHA::7}.jar"
+          done
+          ls -l jars
+
+      - name: Upload 26.2 cheat jar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: jars/*-26.2-cheat-custom-*.jar
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload 26.2 legit jar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: jars/*-26.2-legit-custom-*.jar
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload 26.3 cheat jar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: jars/*-26.3-cheat-custom-*.jar
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload 26.3 legit jar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: jars/*-26.3-legit-custom-*.jar
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
