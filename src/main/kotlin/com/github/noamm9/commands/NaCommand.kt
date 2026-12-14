@@ -1,10 +1,12 @@
 package com.github.noamm9.commands
 
 import com.github.noamm9.NoammAddons
+import com.github.noamm9.config.ConfigHolder
 import com.github.noamm9.config.ConfigManager
 import com.github.noamm9.event.EventBus
 import com.github.noamm9.event.impl.ChatMessageEvent
 import com.github.noamm9.event.impl.NoammDebugFlagEvent
+import com.github.noamm9.features.FeatureManager
 import com.github.noamm9.features.impl.dev.UpdateChecker
 import com.github.noamm9.features.impl.dungeon.leapmenu.LeapMenu
 import com.github.noamm9.init.types.ICommandProvider
@@ -163,6 +165,7 @@ object NaCommand: ICommandProvider {
                     }
                 }
             }
+
             literal("create") {
                 argument("config", StringArgumentType.string()) {
                     runs {
@@ -171,12 +174,57 @@ object NaCommand: ICommandProvider {
                     }
                 }
             }
+
             literal("delete") {
                 argument("config", StringArgumentType.string()) {
                     suggests { ConfigManager.getConfigs().keys }
                     runs {
                         val configName = StringArgumentType.getString(it, "config").removeSuffix(".json")
                         ConfigManager.deleteConfig(configName)
+                    }
+                }
+            }
+
+            literal("toggle") {
+                argument("feature", StringArgumentType.greedyString()) {
+                    description("Toggles a feature on or off")
+                    suggests { FeatureManager.features.map { it.name } }
+                    runs {
+                        val featureName = StringArgumentType.getString(it, "feature")
+                        val feature = FeatureManager.features.find { it.name.equals(featureName, true) } ?: return@runs ChatUtils.modMessage("§cFeature not found: §f$featureName")
+                        feature.toggle()
+                        ConfigManager.save()
+                        ChatUtils.modMessage(if (feature.enabled) "§aEnabled §b${feature.name}" else "§cDisabled §b${feature.name}")
+                    }
+                }
+            }
+
+            literal("reset") {
+                literal("feature") {
+                    argument("feature", StringArgumentType.greedyString()) {
+                        description("Resets the settings of a feature to their defaults")
+                        suggests { FeatureManager.features.map { it.name } }
+                        runs {
+                            val featureName = StringArgumentType.getString(it, "feature")
+                            val feature = FeatureManager.features.find { it.name.equals(featureName, true) } ?: return@runs ChatUtils.modMessage("§cFeature not found: §f$featureName")
+                            feature.configSettings.forEach(ConfigHolder<*>::reset)
+                            ConfigManager.save()
+                            ChatUtils.modMessage("§aReset the settings of §b${feature.name}")
+                        }
+                    }
+                }
+
+                literal("hud") {
+                    argument("hud", StringArgumentType.greedyString()) {
+                        description("Resets the position and scale of a HUD element")
+                        suggests { FeatureManager.hudElements.map { it.name } }
+                        runs {
+                            val hudName = StringArgumentType.getString(it, "hud")
+                            val hud = FeatureManager.hudElements.find { it.name.equals(hudName, true) } ?: return@runs ChatUtils.modMessage("§cHUD element not found: §f$hudName")
+                            hud.reset()
+                            ConfigManager.save()
+                            ChatUtils.modMessage("§aReset the HUD element §b${hud.name}")
+                        }
                     }
                 }
             }
