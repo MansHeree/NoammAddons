@@ -37,6 +37,7 @@ object PartyHelper: Feature("Party commands and reformatting."), ICommandProvide
             "!tps" to true,
             "!fps" to true,
             "!time" to true,
+            "!song" to true,
             "!pt" to true,
             "!ai" to true,
             "!reinv" to true,
@@ -171,6 +172,12 @@ object PartyHelper: Feature("Party commands and reformatting."), ICommandProvide
             commands["!tps"] && cmd == "tps" -> ChatUtils.sendPartyMessage("TPS: ${ServerUtils.tps.toFixed(1)}")
             commands["!ping"] && cmd == "ping" -> ChatUtils.sendPartyMessage("Ping: ${ServerUtils.currentPing}ms")
             commands["!time"] && cmd == "time" -> ChatUtils.sendPartyMessage("Time: ${LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))}")
+
+            // (off the game's thread: it looks through the open windows)
+            commands["!song"] && cmd.equalsOneOf("song", "np") -> ThreadUtils.async {
+                val song = SpotifyUtils.nowPlaying?.let { if (it.length > 200) it.take(197) + "..." else it }
+                ChatUtils.sendPartyMessage(song?.let { "Now playing: $it" } ?: "Nothing is playing")
+            }
 
             commands["!f"] && cmd.startsWith("f") -> {
                 val floor = cmd.removePrefix("f").toIntOrNull() ?: args.getOrNull(0)?.toIntOrNull() ?: return
