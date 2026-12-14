@@ -17,6 +17,10 @@
 
 * Type  `/na` in chat to open the config menu.
 
+## User counter
+
+This build counts who's using it: `/na users` shows how many people are online and how many have ever used it. While you play, your username and a random ID are sent to its owner, who alone can see names. A chat message tells you before anything is sent, and turning off **User Counter** (Dev tab) stops it.
+
 ## Contributions
 
 Contributions are always welcome! If you have a feature idea or want to fix a bug, feel free to open an issue or submit

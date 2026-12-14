@@ -8,6 +8,7 @@ import com.github.noamm9.event.impl.ChatMessageEvent
 import com.github.noamm9.event.impl.NoammDebugFlagEvent
 import com.github.noamm9.features.FeatureManager
 import com.github.noamm9.features.impl.dev.UpdateChecker
+import com.github.noamm9.features.impl.dev.UserCounter
 import com.github.noamm9.features.impl.dungeon.leapmenu.LeapMenu
 import com.github.noamm9.init.types.ICommandProvider
 import com.github.noamm9.ui.clickgui.ClickGuiScreen
@@ -60,6 +61,11 @@ object NaCommand: ICommandProvider {
         literal("update") {
             description("Checks for an update of the mod")
             runs { ThreadUtils.async { UpdateChecker.runCheck(true) } }
+        }
+
+        literal("users") {
+            description("Shows how many people are online with this build, and how many have ever used it")
+            runs { UserCounter.show() }
         }
 
         literal("ping") {
