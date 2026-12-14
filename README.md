@@ -1,6 +1,6 @@
 # NoammAddons 26.3
 
-[![GitHub Downloads](https://img.shields.io/github/downloads/Noamm9/NoammAddons/total?style=for-the-badge&logo=github)](https://github.com/Noamm9/NoammAddons/releases)
+[![Custom build](https://img.shields.io/github/actions/workflow/status/MansHeree/NoammAddons/custom-build.yml?branch=custom&label=build&style=for-the-badge&logo=github)](https://github.com/MansHeree/NoammAddons/actions/workflows/custom-build.yml?query=branch%3Acustom)
 [![Discord](https://img.shields.io/discord/1281979747605418024?color=5865F2&logo=discord&logoColor=white&style=for-the-badge)](https://discord.gg/pj9mQGxMxB)
 
 > 26.3 port of the greatest skyblock mod ever!
@@ -11,7 +11,7 @@
 
 1. Install **[Fabric for Minecraft 26.3](https://fabricmc.net/use/installer/)**
 2. Install **[Fabric API](https://modrinth.com/mod/fabric-api/versions?g=26.3)** and **[Fabric Kotlin Language](https://modrinth.com/mod/fabric-language-kotlin)**
-3. Download the latest mod file from the [**Releases page**](https://github.com/Noamm9/NoammAddons/releases)
+3. Download the mod file for your Minecraft version from the latest successful [**Custom build**](https://github.com/MansHeree/NoammAddons/actions/workflows/custom-build.yml?query=branch%3Acustom+is%3Asuccess) (needs a GitHub login)
 4. Put the downloaded `.jar` files into your `.minecraft/mods` folder
 5. Launch Minecraft using the **Fabric** profile
 
