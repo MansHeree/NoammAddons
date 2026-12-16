@@ -8,7 +8,6 @@ import com.github.noamm9.event.impl.ChatMessageEvent
 import com.github.noamm9.event.impl.NoammDebugFlagEvent
 import com.github.noamm9.features.FeatureManager
 import com.github.noamm9.features.impl.dev.UpdateChecker
-import com.github.noamm9.features.impl.dev.UserCounter
 import com.github.noamm9.features.impl.dungeon.leapmenu.LeapMenu
 import com.github.noamm9.init.types.ICommandProvider
 import com.github.noamm9.ui.clickgui.ClickGuiScreen
@@ -19,6 +18,7 @@ import com.github.noamm9.utils.dungeons.DungeonListener
 import com.github.noamm9.utils.dungeons.enums.DungeonClass
 import com.github.noamm9.utils.items.ItemUtils.skyblockId
 import com.github.noamm9.utils.network.NoammAPI
+import com.github.noamm9.utils.network.UserCounter
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext

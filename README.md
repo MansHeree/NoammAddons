@@ -21,7 +21,7 @@
 
 ## User counter
 
-This build counts who's using it: `/na users` shows how many people are online and how many have ever used it. While you play, your username and a random ID are sent to its owner, who alone can see names. A chat message tells you before anything is sent, and turning off **User Counter** (Dev tab) stops it.
+This build counts who's using it: `/na users` shows how many people are online and how many have ever used it. While your game is open, your username, a random ID and that you're online are sent to its owner, who alone can see names. The counter keeps your username and when it first and last saw you, and no IP address. The counter is part of this build and can't be turned off.
 
 ## Contributions
 
