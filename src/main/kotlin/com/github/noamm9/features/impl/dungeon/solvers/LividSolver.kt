@@ -78,7 +78,11 @@ object LividSolver: Feature() {
             if (lividId == event.entity.uuid) return@register
             if (lividId.livid?.isSleeping == true) return@register
             if (dungeonTeammates.any { it.entity?.uuid == event.entity.uuid }) return@register
-            if (event.entity is ArmorStand && ! event.entity.name.unformattedText.contains("Livid")) return@register
+
+            if (event.entity is ArmorStand) {
+                val name = event.entity.name.unformattedText
+                if (! name.containsOneOf("Livid", "BOSS")) return@register
+            }
             event.isCanceled = true
         }
 
@@ -88,7 +92,7 @@ object LividSolver: Feature() {
             if (tracer.value) event.ctx.renderTracer(livid.renderVec.add(y = 0.9), tracerColor.value)
             if (showHp.value) event.ctx.renderString(
                 ColorUtils.colorCodeByPercent(livid.health, livid.maxHealth) + NumbersUtils.format(livid.health),
-                livid.renderVec.add(y = 3.0), scale = 1.5f
+                livid.renderVec.add(y = livid.bbHeight * 0.6), scale = 1.5f, phase = true
             )
         }
 
