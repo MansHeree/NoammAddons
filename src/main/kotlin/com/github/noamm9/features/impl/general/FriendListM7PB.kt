@@ -1,6 +1,5 @@
 package com.github.noamm9.features.impl.general
 
-import com.github.noamm9.NoammAddons.logger
 import com.github.noamm9.NoammAddons.mc
 import com.github.noamm9.NoammAddons.scope
 import com.github.noamm9.event.impl.ChatMessageEvent
@@ -36,12 +35,11 @@ object FriendListM7PB: Feature(
     name = "Friend List PB",
     // (saved under its old name, from when it only showed M7)
     jsonName = "Friend List M7 PB",
-    description = "Shows each friend's PB for the floor of your choice in the friends list."
+    description = "Shows each friend's S+ PB for the floor of your choice in the friends list."
 ) {
     internal val FLOORS = (1 .. 7).map { "F$it" } + (1 .. 7).map { "M$it" }
 
-    private val floor by DropdownSetting("Floor", FLOORS.indexOf("M7"), FLOORS).withDescription("The floor whose PB is shown.")
-    private val sPlus by ToggleSetting("S+", true).withDescription("On, S+ PBs are shown. Off, S PBs, which show as N/A while Noamm's API doesn't send S times.")
+    private val floor by DropdownSetting("Floor", FLOORS.indexOf("M7"), FLOORS).withDescription("The floor whose S+ PB is shown.")
     private val shortenDungeonLocations by ToggleSetting("Shorten Dungeon Locations", true)
         .withDescription("Shortens Master Mode friend locations to In MM1-7.")
 
@@ -115,30 +113,19 @@ object FriendListM7PB: Feature(
         return lines.map { line ->
             val friend = extractFriend(line.unformattedText) ?: return@map line
             val personalBest = when (val found = personalBests[friend.displayName.lowercase()] ?: Lookup.Unavailable) {
-                is Lookup.Found -> personalBest(found.times, shownFloor, sPlus.value).also {
-                    if (it == PersonalBest.Unavailable && ! warnedNoSTimes) {
-                        warnedNoSTimes = true
-                        logger.warn("[Friend List PB] The PB data has S+ times but no S times, so S PBs show as N/A")
-                    }
-                }
+                is Lookup.Found -> personalBest(found.times, shownFloor)
                 Lookup.NoData -> PersonalBest.None
                 Lookup.Unavailable -> PersonalBest.Unavailable
                 Lookup.Retrying -> PersonalBest.Retrying
             }
-            formatFriendLine(line, friend.displayName, personalBest, shownFloor, sPlus.value, shortenDungeonLocations.value)
+            formatFriendLine(line, friend.displayName, personalBest, shownFloor, shortenDungeonLocations.value)
         }
     }
 
-    /** The PB for [floor] (like F6 or M7) in [times]. */
-    internal fun personalBest(times: PbTimes, floor: String, sPlus: Boolean): PersonalBest {
+    /** The S+ PB for [floor] (like F6 or M7) in [times]. */
+    internal fun personalBest(times: PbTimes, floor: String): PersonalBest {
         val tier = if (floor.startsWith("M")) times.master else times.floors
-        val number = floor.drop(1)
-        (if (sPlus) tier.sPlus else tier.s)[number]?.let { return PersonalBest.Time(it) }
-        // Noamm's API sends only S+ times for now: with no S times at all, a missing S PB says nothing.
-        if (! sPlus && times.floors.s.isEmpty() && times.master.s.isEmpty()) return PersonalBest.Unavailable
-        // An S+ run is an S run too: an S+ time without an S time means the data has no S times.
-        if (! sPlus && tier.sPlus[number] != null) return PersonalBest.Unavailable
-        return PersonalBest.None
+        return tier[floor.drop(1)]?.let { PersonalBest.Time(it) } ?: PersonalBest.None
     }
 
     internal fun splitStyledLines(component: Component): List<Component> {
@@ -172,12 +159,7 @@ object FriendListM7PB: Feature(
                 val result = fetchProfile(name)
                 val profile = result.getOrNull()
                 if (profile != null) {
-                    val times = profile.dungeons.let { PbTimes(TierTimes.of(it.catacombs), TierTimes.of(it.masterCatacombs)) }
-                    if (! loggedDataShape) {
-                        loggedDataShape = true
-                        logger.info("[Friend List PB] PB data has S times: ${times.floors.s.isNotEmpty() || times.master.s.isNotEmpty()}, S+ times: ${times.floors.sPlus.isNotEmpty() || times.master.sPlus.isNotEmpty()}")
-                    }
-                    return Lookup.Found(times)
+                    return Lookup.Found(profile.dungeons.let { PbTimes(it.catacombs.fastestTimeSPlus, it.masterCatacombs.fastestTimeSPlus) })
                 }
 
                 val error = result.exceptionOrNull()
@@ -205,12 +187,11 @@ object FriendListM7PB: Feature(
         name: String,
         personalBest: PersonalBest,
         floor: String,
-        sPlus: Boolean,
         shortenLocations: Boolean
     ): Component {
         val visibleText = original.unformattedText
         val nameStart = findName(visibleText, name)
-        if (nameStart == - 1) return original.copy().append(personalBestComponent(personalBest, floor, sPlus))
+        if (nameStart == - 1) return original.copy().append(personalBestComponent(personalBest, floor))
 
         val nameEnd = nameStart + name.length
         val locationMatch = masterModeLocation.find(visibleText).takeIf { shortenLocations }
@@ -218,7 +199,7 @@ object FriendListM7PB: Feature(
 
         appendStyledRange(original, 0, nameStart, result)
         appendStyledRange(original, nameStart, nameEnd, result)
-        result.append(personalBestComponent(personalBest, floor, sPlus))
+        result.append(personalBestComponent(personalBest, floor))
 
         if (locationMatch == null) {
             appendStyledRange(original, nameEnd, visibleText.length, result)
@@ -238,18 +219,16 @@ object FriendListM7PB: Feature(
         return result
     }
 
-    private fun personalBestComponent(personalBest: PersonalBest, floor: String, sPlus: Boolean): MutableComponent {
-        val rank = if (sPlus) "S+" else "S"
+    private fun personalBestComponent(personalBest: PersonalBest, floor: String): MutableComponent {
         val value = when (personalBest) {
             is PersonalBest.Time -> Component.literal(formatPB(personalBest.milliseconds)).withStyle(ChatFormatting.AQUA)
-            PersonalBest.None -> Component.literal("No $rank").withStyle(ChatFormatting.GRAY)
+            PersonalBest.None -> Component.literal("No S+").withStyle(ChatFormatting.GRAY)
             PersonalBest.Unavailable -> Component.literal("N/A").withStyle(ChatFormatting.GRAY)
             PersonalBest.Retrying -> Component.literal("...").withStyle(ChatFormatting.GRAY)
         }
 
         return Component.literal(" [").withStyle(ChatFormatting.DARK_GRAY)
             .append(Component.literal(floor).withStyle(if (floor.startsWith("M")) ChatFormatting.RED else ChatFormatting.GREEN))
-            .append(Component.literal(" $rank").withStyle(ChatFormatting.GOLD))
             .append(Component.literal(": ").withStyle(ChatFormatting.DARK_GRAY))
             .append(value)
             .append(Component.literal("]").withStyle(ChatFormatting.DARK_GRAY))
@@ -417,10 +396,9 @@ object FriendListM7PB: Feature(
         name: String,
         milliseconds: Long,
         shortenLocations: Boolean = true,
-        floor: String = "M7",
-        sPlus: Boolean = true
+        floor: String = "M7"
     ): Component {
-        return formatFriendLine(original, name, PersonalBest.Time(milliseconds), floor, sPlus, shortenLocations)
+        return formatFriendLine(original, name, PersonalBest.Time(milliseconds), floor, shortenLocations)
     }
 
     private fun Char.isUsernameCharacter() = isLetterOrDigit() || this == '_'
@@ -443,14 +421,8 @@ object FriendListM7PB: Feature(
         data object Retrying: Lookup
     }
 
-    /** PB times by floor number ("1" to "7"), for normal floors and Master Mode. */
-    internal data class PbTimes(val floors: TierTimes, val master: TierTimes)
-
-    internal data class TierTimes(val s: Map<String, Long>, val sPlus: Map<String, Long>) {
-        companion object {
-            fun of(tier: DungeonStats.TierData) = TierTimes(tier.fastestTimeS, tier.fastestTimeSPlus)
-        }
-    }
+    /** S+ PB times by floor number ("1" to "7"), for normal floors and Master Mode. */
+    internal data class PbTimes(val floors: Map<String, Long>, val master: Map<String, Long>)
 
     internal sealed interface PersonalBest {
         data class Time(val milliseconds: Long): PersonalBest
@@ -459,8 +431,6 @@ object FriendListM7PB: Feature(
         data object Retrying: PersonalBest
     }
 
-    @Volatile private var loggedDataShape = false
-    @Volatile private var warnedNoSTimes = false
     private const val RETRY_DELAY_MS = 5_000L
     private val nameLookupFailure = Regex("^[A-Za-z0-9_]{1,16} not found$", RegexOption.IGNORE_CASE)
     private val httpFailure = Regex("HTTP\\s+(?<status>\\d{3})", RegexOption.IGNORE_CASE)

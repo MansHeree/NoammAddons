@@ -133,7 +133,7 @@ class FriendListM7PBTest {
 
         val formatted = FriendListM7PB.formatFriendLine(original, "5staraiko", 301_000).unformattedText
 
-        assertEquals("5staraiko [M7 S+: 5:01] is in Limbo", formatted)
+        assertEquals("5staraiko [M7: 5:01] is in Limbo", formatted)
     }
 
     @Test
@@ -144,7 +144,7 @@ class FriendListM7PBTest {
 
         val formatted = FriendListM7PB.formatFriendLine(original, "Eden240", 301_000).unformattedText
 
-        assertEquals("Eden240 [M7 S+: 5:01] is in SkyBlock - In MM7", formatted)
+        assertEquals("Eden240 [M7: 5:01] is in SkyBlock - In MM7", formatted)
     }
 
     @Test
@@ -172,7 +172,7 @@ class FriendListM7PBTest {
         ).unformattedText
 
         assertEquals(
-            "Eden240 [M7 S+: 5:01] is in SkyBlock - Master Mode The Catacombs - [MM] Floor VII",
+            "Eden240 [M7: 5:01] is in SkyBlock - Master Mode The Catacombs - [MM] Floor VII",
             formatted
         )
     }
@@ -250,40 +250,21 @@ class FriendListM7PBTest {
     }
 
     private val times = FriendListM7PB.PbTimes(
-        floors = FriendListM7PB.TierTimes(s = mapOf("6" to 150_000L, "2" to 70_000L), sPlus = mapOf("6" to 160_000L)),
-        master = FriendListM7PB.TierTimes(s = mapOf("5" to 200_000L), sPlus = mapOf("5" to 210_000L, "7" to 330_000L))
+        floors = mapOf("6" to 160_000L),
+        master = mapOf("5" to 210_000L, "7" to 330_000L)
     )
 
     @Test
-    fun `shows the PB of the chosen floor and rank`() {
-        assertEquals(FriendListM7PB.PersonalBest.Time(160_000L), FriendListM7PB.personalBest(times, "F6", sPlus = true))
-        assertEquals(FriendListM7PB.PersonalBest.Time(150_000L), FriendListM7PB.personalBest(times, "F6", sPlus = false))
-        assertEquals(FriendListM7PB.PersonalBest.Time(70_000L), FriendListM7PB.personalBest(times, "F2", sPlus = false))
-        assertEquals(FriendListM7PB.PersonalBest.Time(200_000L), FriendListM7PB.personalBest(times, "M5", sPlus = false))
-        assertEquals(FriendListM7PB.PersonalBest.Time(330_000L), FriendListM7PB.personalBest(times, "M7", sPlus = true))
+    fun `shows the S+ PB of the chosen floor`() {
+        assertEquals(FriendListM7PB.PersonalBest.Time(160_000L), FriendListM7PB.personalBest(times, "F6"))
+        assertEquals(FriendListM7PB.PersonalBest.Time(210_000L), FriendListM7PB.personalBest(times, "M5"))
+        assertEquals(FriendListM7PB.PersonalBest.Time(330_000L), FriendListM7PB.personalBest(times, "M7"))
     }
 
     @Test
-    fun `says none when a floor has no time of that rank`() {
-        assertEquals(FriendListM7PB.PersonalBest.None, FriendListM7PB.personalBest(times, "F2", sPlus = true))
-        assertEquals(FriendListM7PB.PersonalBest.None, FriendListM7PB.personalBest(times, "M4", sPlus = true))
-        assertEquals(FriendListM7PB.PersonalBest.None, FriendListM7PB.personalBest(times, "F1", sPlus = false))
-    }
-
-    @Test
-    fun `S PB is unavailable when the data has an S+ time but no S time`() {
-        assertEquals(FriendListM7PB.PersonalBest.Unavailable, FriendListM7PB.personalBest(times, "M7", sPlus = false))
-    }
-
-    @Test
-    fun `S PBs are unavailable for everyone while the data has no S times`() {
-        val onlySPlus = FriendListM7PB.PbTimes(
-            floors = FriendListM7PB.TierTimes(s = emptyMap(), sPlus = mapOf("6" to 160_000L)),
-            master = FriendListM7PB.TierTimes(s = emptyMap(), sPlus = emptyMap())
-        )
-        assertEquals(FriendListM7PB.PersonalBest.Unavailable, FriendListM7PB.personalBest(onlySPlus, "F2", sPlus = false))
-        assertEquals(FriendListM7PB.PersonalBest.Unavailable, FriendListM7PB.personalBest(onlySPlus, "M7", sPlus = false))
-        assertEquals(FriendListM7PB.PersonalBest.None, FriendListM7PB.personalBest(onlySPlus, "F2", sPlus = true))
+    fun `says none when a floor has no S+ time`() {
+        assertEquals(FriendListM7PB.PersonalBest.None, FriendListM7PB.personalBest(times, "F2"))
+        assertEquals(FriendListM7PB.PersonalBest.None, FriendListM7PB.personalBest(times, "M4"))
     }
 
     @Test
