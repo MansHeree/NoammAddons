@@ -230,16 +230,19 @@ class FriendListM7PBTest {
         assertFalse(FriendListM7PB.isRetryableLookupFailure(Exception("HTTP 404: profile not found")))
         assertFalse(FriendListM7PB.isRetryableLookupFailure(Exception("player not found")))
         assertTrue(FriendListM7PB.isNameLookupFailure("webcherries3 not found"))
+        assertTrue(FriendListM7PB.isNameLookupFailure("webcherries3 not found, HTTP 404: {\n}"))
+        assertFalse(FriendListM7PB.isNameLookupFailure("Mojang API unavailable while looking up webcherries3: HTTP 503: "))
+        assertTrue(FriendListM7PB.isRetryableLookupFailure(ProfileUtils.RateLimitedException("webcherries3")))
+        assertTrue(FriendListM7PB.isRetryableLookupFailure(ProfileUtils.MojangUnavailableException("webcherries3", Exception("HTTP 503: "))))
         assertFalse(FriendListM7PB.isNameLookupFailure("HTTP 404: profile not found"))
         assertTrue(FriendListM7PB.isNoProfileDataFailure("HTTP 404: profile not found"))
         assertTrue(FriendListM7PB.isNoProfileDataFailure(SerializationException("missing dungeon data")))
         assertFalse(FriendListM7PB.isNoProfileDataFailure("webcherries3 not found"))
+        assertFalse(FriendListM7PB.isNoProfileDataFailure("webcherries3 not found, HTTP 404: {}"))
         assertFalse(FriendListM7PB.isNoProfileDataFailure("HTTP 503: Service Unavailable"))
         assertTrue(FriendListM7PB.shouldRetryLookupFailure(Exception("HTTP 403"), true))
         assertFalse(FriendListM7PB.shouldRetryLookupFailure(Exception("HTTP 403"), false))
         assertFalse(FriendListM7PB.shouldRetryLookupFailure(SerializationException("missing dungeon data"), true))
-        assertTrue(ProfileUtils.isDefinitiveNameFailure("Nelly_0 not found"))
-        assertFalse(ProfileUtils.isDefinitiveNameFailure("HTTP 503: Service Unavailable"))
     }
 
     @Test

@@ -154,7 +154,6 @@ object FriendListM7PB: Feature(
                 continue
             }
 
-            var retryNameLookup = false
             for (name in friend.lookupNames) {
                 val result = fetchProfile(name)
                 val profile = result.getOrNull()
@@ -163,16 +162,16 @@ object FriendListM7PB: Feature(
                 }
 
                 val error = result.exceptionOrNull()
+                // (no player has that name: try the friend's other name. Mojang being down says something else, and is retried)
+                if (isNameLookupFailure(error?.message)) continue
                 if (isNoProfileDataFailure(error)) return Lookup.NoData
                 if (shouldRetryLookupFailure(error, MojangCache.getOrNull(name) != null)) {
-                    delay(RETRY_DELAY_MS)
+                    delay(if (error is ProfileUtils.RateLimitedException) RATE_LIMIT_DELAY_MS else RETRY_DELAY_MS)
                     continue@lookup
                 }
-                if (isNameLookupFailure(error?.message)) retryNameLookup = true
             }
 
-            if (! retryNameLookup) return Lookup.Unavailable
-            delay(RETRY_DELAY_MS)
+            return Lookup.Unavailable
         }
     }
 
@@ -316,6 +315,8 @@ object FriendListM7PB: Feature(
     }
 
     internal fun isNoProfileDataFailure(message: String?): Boolean {
+        // (a name that doesn't exist says "X not found, HTTP 404: ...")
+        if (isNameLookupFailure(message)) return false
         return httpFailure.find(message.orEmpty())?.groups?.get("status")?.value == "404"
     }
 
@@ -432,7 +433,8 @@ object FriendListM7PB: Feature(
     }
 
     private const val RETRY_DELAY_MS = 5_000L
-    private val nameLookupFailure = Regex("^[A-Za-z0-9_]{1,16} not found$", RegexOption.IGNORE_CASE)
+    private const val RATE_LIMIT_DELAY_MS = 60_000L
+    private val nameLookupFailure = Regex("^[A-Za-z0-9_]{1,16} not found(, .*)?$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val httpFailure = Regex("HTTP\\s+(?<status>\\d{3})", RegexOption.IGNORE_CASE)
     private val legacyFormattingCode = Regex("[§&][0-9a-fk-or]", RegexOption.IGNORE_CASE)
 }
