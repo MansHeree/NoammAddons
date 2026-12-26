@@ -57,6 +57,7 @@ class ClickGuiScreen: Screen(Component.literal("ClickGUI")) {
         context.drawVerticalGradient(0, 0, Resolution.width, Resolution.height, Color(0, 0, 0, 100), Color(0, 0, 0, 150))
         context.drawSearchBar(mX.toFloat(), mY.toFloat())
         context.drawHudButton(mX.toFloat(), mY.toFloat())
+        context.drawProfilesButton(mX.toFloat(), mY.toFloat())
         context.drawDiscordButton(mX.toFloat(), mY.toFloat())
 
         val draggingPanel = categoryPanels.find { it.dragging }
@@ -133,6 +134,24 @@ class ClickGuiScreen: Screen(Component.literal("ClickGUI")) {
         drawLine(cx + 3f, cy + 2f, cx + 5f, cy, iconColor)
     }
 
+    private fun GuiGraphicsExtractor.drawProfilesButton(mX: Float, mY: Float) {
+        val x = searchHandler.x + searchHandler.width + searchbarButtonSize + 12f
+        val y = searchHandler.y + (searchHandler.height - searchbarButtonSize) / 2f
+
+        val hovered = isOverProfilesButton(mX, mY)
+        val borderColor = if (hovered) Style.accentColor else Color(255, 255, 255, 30)
+        val iconColor = if (hovered) Style.accentColor else Color.WHITE
+
+        drawRect(x, y, searchbarButtonSize, searchbarButtonSize, Color(15, 15, 15, 200))
+        drawRect(x, y + searchbarButtonSize - 2f, searchbarButtonSize, 2f, borderColor)
+
+        for (row in 0 until 3) {
+            val rowY = y + 6f + row * 4f - 0.5
+            drawRect(x + 5f, rowY, 2f, 2f, iconColor)
+            drawRect(x + 9f, rowY, 8f, 2f, iconColor)
+        }
+    }
+
     private fun GuiGraphicsExtractor.drawDiscordButton(mX: Float, mY: Float) {
         val x = searchHandler.x - 6f - searchbarButtonSize
         val y = searchHandler.y + (searchHandler.height - searchbarButtonSize) / 2f
@@ -179,10 +198,12 @@ class ClickGuiScreen: Screen(Component.literal("ClickGUI")) {
         }
 
         if (isOverHudButton(mx.toFloat(), my.toFloat())) {
-            if (button == InputConstants.MOUSE_BUTTON_LEFT) {
-                onClose()
-                GuiUtils.setScreen(HudEditorScreen())
-            }
+            if (button == InputConstants.MOUSE_BUTTON_LEFT) GuiUtils.setScreen(HudEditorScreen())
+            return true
+        }
+
+        if (isOverProfilesButton(mx.toFloat(), my.toFloat())) {
+            if (button == InputConstants.MOUSE_BUTTON_LEFT) openWindow(ProfilesWindow())
             return true
         }
 
@@ -288,6 +309,12 @@ class ClickGuiScreen: Screen(Component.literal("ClickGUI")) {
         return mX in x .. (x + searchbarButtonSize) && mY in y .. (y + searchbarButtonSize)
     }
 
+    private fun isOverProfilesButton(mX: Float, mY: Float): Boolean {
+        val x = searchHandler.x + searchHandler.width + searchbarButtonSize + 12f
+        val y = searchHandler.y + (searchHandler.height - searchbarButtonSize) / 2f
+        return mX in x .. (x + searchbarButtonSize) && mY in y .. (y + searchbarButtonSize)
+    }
+
     private fun isOverDiscordButton(mX: Float, mY: Float): Boolean {
         val x = searchHandler.x - 6f - searchbarButtonSize
         val y = searchHandler.y + (searchHandler.height - searchbarButtonSize) / 2f
@@ -300,7 +327,7 @@ class ClickGuiScreen: Screen(Component.literal("ClickGUI")) {
         configWindows.add(window)
     }
 
-    override fun onClose() {
+    override fun removed() {
         configWindows.forEach {
             it.clearFocus()
             it.onClose()
@@ -309,6 +336,5 @@ class ClickGuiScreen: Screen(Component.literal("ClickGUI")) {
         searchHandler.listening = false
         MouseHelper.resetCursor()
         ConfigManager.save()
-        super.onClose()
     }
 }

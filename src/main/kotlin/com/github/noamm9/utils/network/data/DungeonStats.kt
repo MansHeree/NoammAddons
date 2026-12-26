@@ -14,6 +14,7 @@ data class DungeonStats(
     val dungeons: DungeonData = DungeonData(),
     @SerialName("active_pet") val activePet: PetSummary? = null,
     val pets: List<PetSummary> = emptyList(),
+    val shards: Map<String, Int> = emptyMap(),
     @SerialName("armor_data") val armorData: String = "",
     @SerialName("talisman_bag_data") val talismanBagData: String = ""
 ) {

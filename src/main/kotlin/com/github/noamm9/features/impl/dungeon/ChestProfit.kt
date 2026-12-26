@@ -36,7 +36,7 @@ object ChestProfit: Feature("Dungeon Chest Profit Calculator") {
     private val includeEssence by ToggleSetting("Includes Essence", true)
     private val croesusChestsProfit by ToggleSetting("Croesus Chests Profit", true).section("Croesus")
     private val croesusChestHighlight by ToggleSetting("Highlight Croesus Chests", true)
-    private val hideRedChests by ToggleSetting("Hide Opened Chests", true)
+    private val hideRedChests by ToggleSetting("Hide Opened Chests", true).showIf { croesusChestHighlight.value }
     private val croesusKismetDisplay by ToggleSetting("Mark Rerolled Chests", true).jsonName("Highlight Rerolled Chests")
 
     private val blackList by lazy { DataDownloader.loadJson<List<String>>("blacklistDrops.json") }
@@ -307,11 +307,11 @@ object ChestProfit: Feature("Dungeon Chest Profit Calculator") {
     }
 
     private fun getChestCost(cleanLore: List<String>): Long {
-        return cleanLore.firstNotNullOfOrNull { line ->
-            if (line.contains("FREE")) 0L
-            else if (line.contains(" Coins")) line.substringBefore(" ").replace(",", "").toLongOrNull()
-            else null
-        } ?: 0L
+        return cleanLore.dropWhile { it != "Cost" }.sumOf { line ->
+            if (line == "Dungeon Chest Key") getPrice("DUNGEON_CHEST_KEY")
+            else if (line.contains(" Coins")) line.substringBefore(" ").replace(",", "").toLongOrNull() ?: 0L
+            else 0L
+        }
     }
 
     private fun getEssenceValue(text: String): Long {
@@ -332,7 +332,9 @@ object ChestProfit: Feature("Dungeon Chest Profit Calculator") {
             return "PET-$petName-$rarity"
         }
 
-        return NetworkLoop.nameToIdMap[cleanName.remove("Shiny ")]?.removePrefix("STARRED_") ?: ItemUtils.getShardIdFromName(cleanName).takeIf { NetworkLoop.getBazaarPrice(it) != null }
+        NetworkLoop.nameToIdMap[cleanName.remove("Shiny ")]?.let { return it.removePrefix("STARRED_") }
+        if (cleanName.endsWith(" Dye")) return "DYE_" + cleanName.substringBeforeLast(" Dye").replace(" ", "_").uppercase()
+        return ItemUtils.getShardIdFromName(cleanName).takeIf { NetworkLoop.getBazaarPrice(it) != null }
     }
 
     private fun enchantNameToID(enchant: String): String {

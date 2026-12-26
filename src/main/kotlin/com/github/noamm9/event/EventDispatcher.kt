@@ -76,7 +76,7 @@ object EventDispatcher: ISelfInit, Shortcuts {
 
                     EventBus.post(
                         DungeonEvent.SecretEvent(
-                            SecretType.BAT, BlockPos(packet.x.toInt(), packet.y.toInt(), packet.z.toInt())
+                            SecretType.BAT, BlockPos.containing(packet.x, packet.y, packet.z)
                         )
                     )
                 }
