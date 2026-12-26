@@ -48,15 +48,13 @@ object EventBus {
     @JvmStatic
     fun <T: Event> post(event: T): Boolean {
         val eventListeners = listeners[event.javaClass] ?: return event.isCanceled
-        var context: EventContext<T>? = null
 
         @Suppress("UNCHECKED_CAST")
         for (i in eventListeners.indices) try {
             val typedListener = eventListeners[i] as EventListener<T>
             if (event.isCanceled && ! typedListener.receiveCancelled) continue
-            val currentContext = context ?: EventContext(event, typedListener).also { context = it }
-            currentContext.listener = typedListener
-            typedListener.callback.invoke(currentContext)
+            // a context of its own, so a listener that unregisters itself later (from a timer) doesn't remove another one
+            typedListener.callback.invoke(EventContext(event, typedListener))
         }
         catch (exception: Exception) {
             exceptionHandler.invoke(exception, event)
