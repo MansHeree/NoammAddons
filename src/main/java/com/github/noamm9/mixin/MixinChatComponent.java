@@ -81,11 +81,9 @@ public abstract class MixinChatComponent implements IChatComponent {
     }
 
     @Override
-    public void removeNewestMessages(int count) {
-        int amount = Math.min(count, allMessages.size());
-        if (amount <= 0) return;
-        allMessages.subList(0, amount).clear();
-        refreshTrimmedMessages();
+    public void removeChatMessages(List<GuiMessage> messages) {
+        if (messages.isEmpty()) return;
+        if (allMessages.removeIf(message -> messages.stream().anyMatch(it -> it == message))) refreshTrimmedMessages();
     }
 
     @Unique

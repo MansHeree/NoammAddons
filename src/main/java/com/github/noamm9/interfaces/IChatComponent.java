@@ -15,6 +15,6 @@ public interface IChatComponent {
     /** Every message in chat, newest first. */
     List<GuiMessage> getAllChatMessages();
 
-    /** Takes the newest {@code count} messages out of chat. */
-    void removeNewestMessages(int count);
+    /** Takes these messages (the same objects) out of chat. */
+    void removeChatMessages(List<GuiMessage> messages);
 }
