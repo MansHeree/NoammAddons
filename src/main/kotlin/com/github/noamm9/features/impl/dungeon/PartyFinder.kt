@@ -51,6 +51,7 @@ object PartyFinder: Feature(), ICommandProvider {
     private val masterMode by ToggleSetting("Master Mode", true).showIf { autoKick.value }
     private val informKicked by ToggleSetting("Inform Kicked", false).withDescription("Send a party chat message before kicking.").showIf { autoKick.value }
     private val maximumSeconds by SliderSetting("Maximum Seconds", 400, 60, 480, 1, suffix = "s").withDescription("Maximum S+ PB time in seconds.").showIf { autoKick.value }
+    private val updateFromListing by ToggleSetting("Update From Listing", true).withDescription("When you list a group, sets Floor and Master Mode from it and Maximum Seconds from a time in its note.").showIf { autoKick.value }
     private val minimumSecrets by SliderSetting("Minimum Secrets", 0, 0, 200, 1, suffix = "k").withDescription("Minimum secrets in thousands.").showIf { autoKick.value }
     private val minimumMagicalPower by SliderSetting("Minimum MP", 0, 0, 3000, 10).withDescription("Minimum MP Set to 0 to disable. Skipped when Inventory API is off.").showIf { autoKick.value }
     private val minimumShards by ToggleSetting("Missing Shards").withDescription("Kicks players if they are missing essential dungeon shards like mimic/prince/bat shards.").showIf { autoKick.value }
@@ -190,6 +191,7 @@ object PartyFinder: Feature(), ICommandProvider {
         register<WorldChangeEvent> { kickedPlayers.clear() }
 
         register<PartyEvent.FinderGroupSettings> {
+            if (! updateFromListing.value) return@register
             if (event.floor !in 1 .. autoKickFloor.options.size) return@register
             val previousSettings = Triple(autoKickFloor.value, masterMode.value, maximumSeconds.value)
             autoKickFloor.value = event.floor - 1
