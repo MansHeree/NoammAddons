@@ -11,4 +11,10 @@ public interface IChatComponent {
     double getLineIndex();
 
     boolean replaceMessage(Component current, Component replacement);
+
+    /** Every message in chat, newest first. */
+    List<GuiMessage> getAllChatMessages();
+
+    /** Takes the newest {@code count} messages out of chat. */
+    void removeNewestMessages(int count);
 }

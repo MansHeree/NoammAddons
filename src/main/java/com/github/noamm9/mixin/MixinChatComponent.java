@@ -75,6 +75,19 @@ public abstract class MixinChatComponent implements IChatComponent {
         return false;
     }
 
+    @Override
+    public List<GuiMessage> getAllChatMessages() {
+        return this.allMessages;
+    }
+
+    @Override
+    public void removeNewestMessages(int count) {
+        int amount = Math.min(count, allMessages.size());
+        if (amount <= 0) return;
+        allMessages.subList(0, amount).clear();
+        refreshTrimmedMessages();
+    }
+
     @Unique
     private double screenToChatX(double x) {
         return (x / getScale()) - 4.0;
