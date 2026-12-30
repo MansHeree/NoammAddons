@@ -38,6 +38,7 @@ object MelodyTerminal: Terminal() {
     }
 
     override fun getClickForSlot(slot: Int) = slot.takeIf { it in claySlots }?.let(::TerminalClick)
+    override fun isLastClick(slot: Int) = slot == claySlots.last()
 
     /** Where row [row]'s button sits in the solver's menu, as a cell (slot number) of its grid. */
     fun buttonCell(row: Int) = gridSize.first - 1 + row * 9

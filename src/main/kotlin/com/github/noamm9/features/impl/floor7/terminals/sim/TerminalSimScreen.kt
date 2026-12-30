@@ -73,7 +73,7 @@ class TerminalSimScreen(private val sim: SimTerminal): Screen(Component.literal(
     private fun click() {
         if (isFirstClickDelay()) return
 
-        val click = with(TerminalSolver) { terminal.hoveredClick() } ?: return
+        val click = with(TerminalSolver) { terminal.hoveredClick(::isLastClickDelay) } ?: return
         applyClick(click)
     }
 
@@ -112,4 +112,5 @@ class TerminalSimScreen(private val sim: SimTerminal): Screen(Component.literal(
     }
 
     fun isFirstClickDelay() = System.currentTimeMillis() - openTime < fcDelay
+    fun isLastClickDelay(slot: Int) = terminal.isLastClick(slot) && System.currentTimeMillis() - openTime < TerminalSolver.lastClickDelay.value
 }

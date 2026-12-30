@@ -44,6 +44,9 @@ sealed class Terminal {
     open fun renderSlot(ctx: GuiGraphicsExtractor, x: Number, y: Number, index: Int, click: TerminalClick, baseColor: Color) = TerminalSolver.drawSlot(ctx, x, y, baseColor)
     open fun render(ctx: GuiGraphicsExtractor, baseColor: Color, getSlotPos: (slot: Int) -> Pair<Float, Float>, mx: Float, my: Float, hoveredSlot: KMutableProperty0<Int?>) = Unit
 
+    /** Whether a click on [slot] would be the one that finishes this terminal. */
+    open fun isLastClick(slot: Int) = remainingClicks() == 1
+
     protected open fun remainingClicks() = solution.size
     open fun maxClicks() = totalClicks.takeIf { it > 0 }
     open fun completedClicks() = if (totalClicks == - 1) 0 else totalClicks - remainingClicks()

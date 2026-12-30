@@ -29,15 +29,15 @@ object NumberTerminal: Terminal() {
     override fun getClickForSlot(slot: Int) = solution.firstOrNull()?.takeIf { it.slotId == slot }
 
     override fun renderSlot(ctx: GuiGraphicsExtractor, x: Number, y: Number, index: Int, click: TerminalClick, baseColor: Color) {
-        if (index > 2) return
-
         val color = when (index) {
-            0 -> TerminalSolver.firstColor.value
-            1 -> TerminalSolver.secondColor.value
-            else -> TerminalSolver.thirdColor.value
+            0 -> TerminalSolver.firstColor
+            1 -> TerminalSolver.secondColor
+            2 -> TerminalSolver.thirdColor
+            3 -> TerminalSolver.fourthColor
+            else -> null
         }
 
-        TerminalSolver.drawSlot(ctx, x, y, color)
+        if (color != null) TerminalSolver.drawSlot(ctx, x, y, color.value)
 
         if (TerminalSolver.showNumbers.value) {
             val count = slotCounts[click.slotId] ?: 0

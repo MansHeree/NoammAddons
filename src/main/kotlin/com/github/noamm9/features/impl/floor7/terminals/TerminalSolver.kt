@@ -60,6 +60,7 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
     private val padding by SliderSetting("Padding", 2f, 0f, 12f, 0.5f, "px")
     private val slotStyle by DropdownSetting("Slot Style", 0, listOf("Rect", "Bordered-Rect", "Button"))
     val fcDelay by RangeSliderSetting("First Click delay", 350 to 350, 0, 400, 5, "ms").withDescription("The delay for how long a terminal will block clicks when you open it").jsonName("FCD-Random")
+    val lastClickDelay by SliderSetting("Last Click delay", 350, 0, 600, 10, "ms").withDescription("How long after a terminal opens its last click is blocked. 0 turns it off")
     val breakTimeout by SliderSetting("Break Timeout", 500, 300, 800, 50, "ms").withDescription("How long should the solver wait for a click to be confirmed by hypixel")
     private val maxCps by SliderSetting("Max CPS", 15, 1, 20, 1, " CPS").withDescription("How many drop button presses should register in a second")
     private val terminalTimes by ToggleSetting("Terminal Times").withDescription("Sends how long it took you to complete a terminal in chat")
@@ -74,10 +75,11 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
     val positiveColor by ColorSetting("Rubix: Positive (+)", Color(0, 114, 255, 130)).section("Rubix").showIf { rubixTerm.value }
     val negativeColor by ColorSetting("Rubix: Negative (-)", Color(205, 0, 0, 130)).showIf { rubixTerm.value }
 
-    val showNumbers by ToggleSetting("Show Numbers").section("Numbers").showIf { numbersTerm.value }
+    val showNumbers by ToggleSetting("Show Numbers").withDescription("Shows the number on every tile that's left to click").section("Numbers").showIf { numbersTerm.value }
     val firstColor by ColorSetting("1st Click Color", Color(0, 255, 0, 130)).showIf { numbersTerm.value }
     val secondColor by ColorSetting("2nd Click Color", Color(255, 255, 120, 130)).showIf { numbersTerm.value }
     val thirdColor by ColorSetting("3rd Click Color", Color(200, 0, 0, 130)).showIf { numbersTerm.value }
+    val fourthColor by ColorSetting("4th Click Color", Color(0, 0, 0)).showIf { numbersTerm.value }
 
     val columnColor by ColorSetting("Melody: Column", Color(255, 0, 255, 130)).section("Melody").showIf { melodyTerm.value }
     val indicatorColor by ColorSetting("Melody: Indicator", Color(255, 116, 0, 130)).showIf { melodyTerm.value }
@@ -298,14 +300,16 @@ object TerminalSolver: Feature("Renders solutions for Floor 7 terminals."), ICus
         if (soundsEnabled.value) completionSound.invoke()
     }
 
-    fun Terminal.hoveredClick(): TerminalClick? {
+    /** The click for the slot under the mouse, counted as done; null when there's none or it's [blocked]. */
+    fun Terminal.hoveredClick(blocked: (slot: Int) -> Boolean): TerminalClick? {
         val slot = hoveredSlot ?: return null
+        if (blocked(slot)) return null
         return getClickForSlot(slot)?.also(::predict)
     }
 
     private fun Terminal.click() {
         if (TerminalListener.checkFcDelay()) return
-        hoveredClick()?.send()
+        hoveredClick(TerminalListener::checkLastClickDelay)?.send()
     }
 
     /** Draws [handler] in place of the chest menu, so the slot under the mouse is [hoveredSlot] rather than the chest menu's. */

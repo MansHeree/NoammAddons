@@ -121,6 +121,9 @@ object TerminalListener: ISelfInit {
 
     fun checkFcDelay() = DungeonListener.currentTime - initialOpenTick < (fcDelay / 50) || System.currentTimeMillis() - initialOpenTime < fcDelay
 
+    /** Whether a click on [slot] would finish the terminal too soon after it opened. */
+    fun checkLastClickDelay(slot: Int) = currentHandler?.isLastClick(slot) == true && System.currentTimeMillis() - initialOpenTime < TerminalSolver.lastClickDelay.value
+
     private fun Terminal.sync(container: AbstractContainerMenu, slotId: Int = 0, stack: ItemStack = ItemStack.EMPTY) {
         val items = container.items
         items.subList(0, minOf(items.size, slotCount)).forEachIndexed { index, stack ->

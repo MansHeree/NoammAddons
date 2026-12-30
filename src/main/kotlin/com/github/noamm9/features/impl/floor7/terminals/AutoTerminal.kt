@@ -139,6 +139,7 @@ object AutoTerminal: Feature("Automatically clicks terminals for you.") {
         if (triggerbot && (aiming() || hoveredSlot(handler) != actualSlot)) return
         val screen = simScreen
         if (screen == null && lastClickedSlot == actualSlot) return
+        if (checkLastClickDelay(actualSlot)) return
 
         clickSlot(actualSlot)
         lastClickTime = System.currentTimeMillis()
@@ -154,8 +155,9 @@ object AutoTerminal: Feature("Automatically clicks terminals for you.") {
             if (screen != null) mc.gui.screen() === screen
             else TerminalListener.inTerm && TerminalListener.currentHandler is MelodyTerminal && windowId == TerminalListener.lastWindowId
         }
-        if (buttonRow < 3) ThreadUtils.scheduledTask(1) { if (check()) clickSlot(actualSlot + 9) }
-        if (buttonRow < 2) ThreadUtils.scheduledTask(2) { if (check()) clickSlot(actualSlot + 18) }
+        val skip = { slot: Int -> if (check() && ! checkLastClickDelay(slot)) clickSlot(slot) }
+        if (buttonRow < 3) ThreadUtils.scheduledTask(1) { skip(actualSlot + 9) }
+        if (buttonRow < 2) ThreadUtils.scheduledTask(2) { skip(actualSlot + 18) }
     }
 
     private fun autoTick() {
@@ -163,7 +165,7 @@ object AutoTerminal: Feature("Automatically clicks terminals for you.") {
         if (handler is MelodyTerminal) return
         if (! handler.enabled()) return
         if (handler.solution.isEmpty()) return
-        if (checkFcDelay()) return
+        if (checkFcDelay() || checkLastClickDelay(handler.solution.first().slotId)) return
         if (offtick.value && simScreen == null && lastClickTick == DungeonListener.currentTime) return
         if (System.currentTimeMillis() - lastClickTime < clickDelay) return
         if (triggerbot) {
@@ -297,6 +299,7 @@ object AutoTerminal: Feature("Automatically clicks terminals for you.") {
     private val currentHandler get() = simScreen?.terminal ?: TerminalListener.currentHandler
 
     private fun checkFcDelay() = simScreen?.isFirstClickDelay() ?: TerminalListener.checkFcDelay()
+    private fun checkLastClickDelay(slot: Int) = simScreen?.isLastClickDelay(slot) ?: TerminalListener.checkLastClickDelay(slot)
     private fun TerminalClick.click() = simScreen?.click(this) ?: send()
     private fun clickSlot(slot: Int) = TerminalClick(slot).click()
 }
