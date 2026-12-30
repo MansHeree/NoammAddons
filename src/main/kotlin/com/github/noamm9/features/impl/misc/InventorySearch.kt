@@ -8,10 +8,9 @@ import com.github.noamm9.ui.clickgui.components.settings.Style
 import com.github.noamm9.ui.hud.HudElement
 import com.github.noamm9.ui.utils.Resolution
 import com.github.noamm9.ui.utils.TextInputHandler
-import com.github.noamm9.utils.ChatUtils.removeFormatting
 import com.github.noamm9.utils.ChatUtils.unformattedText
 import com.github.noamm9.utils.NumbersUtils
-import com.github.noamm9.utils.items.ItemUtils.lore
+import com.github.noamm9.utils.items.ItemUtils.unformattedLore
 import com.github.noamm9.utils.render.Render2D.drawCenteredString
 import com.github.noamm9.utils.render.Render2D.drawRect
 import com.github.noamm9.utils.render.Render2D.highlight
@@ -123,7 +122,7 @@ object InventorySearch: Feature("Lets you search in inventory and support math")
     fun matches(stack: ItemStack): Boolean {
         if (! enabled || searchQuery.isBlank() || stack.isEmpty) return false
         if (stack.hoverName.unformattedText.contains(searchQuery, ignoreCaps.value)) return true
-        return searchLore.value && stack.lore.any { it.removeFormatting().contains(searchQuery, ignoreCaps.value) }
+        return searchLore.value && stack.unformattedLore.any { it.contains(searchQuery, ignoreCaps.value) }
     }
 
     // Shunting Yard Algorithm

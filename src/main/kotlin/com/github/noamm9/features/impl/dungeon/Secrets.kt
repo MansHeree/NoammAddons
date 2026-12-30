@@ -18,6 +18,7 @@ import com.github.noamm9.utils.render.Render2D.drawString
 import com.github.noamm9.utils.render.RenderHelper.width
 import com.github.noamm9.utils.render.world.Render3D.renderBlock
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket
 import net.minecraft.sounds.SoundEvents
@@ -25,7 +26,7 @@ import net.minecraft.world.inventory.MenuType
 import net.minecraft.world.level.block.*
 import net.minecraft.world.level.block.entity.SkullBlockEntity
 import net.minecraft.world.level.block.state.BlockState
-import net.minecraft.world.phys.shapes.Shapes
+import net.minecraft.world.level.block.state.properties.AttachFace
 import net.minecraft.world.phys.shapes.VoxelShape
 import java.util.concurrent.*
 
@@ -170,20 +171,25 @@ object Secrets: Feature(), IFeatureWindow {
     }
 
     @JvmStatic
-    fun getButtonShape(state: BlockState): VoxelShape {
-        val face = state.getValue(FaceAttachedHorizontalDirectionalBlock.FACE)
-        val facing = state.getValue(FaceAttachedHorizontalDirectionalBlock.FACING)
-        val powered = state.getValue(ButtonBlock.POWERED)
-        val base = Block.boxZ(buttonSize.value * 16.0, 16.0 - if (powered) 1 else 2, 16.0)
-        return Shapes.rotateAttachFace(base)[face]?.get(facing) !!
-    }
+    fun getButtonShape(state: BlockState) = attachedShape(state, buttonSize.value * 16.0, if (state.getValue(ButtonBlock.POWERED)) 1.0 else 2.0)
 
     @JvmStatic
-    fun getLeverShape(state: BlockState): VoxelShape {
-        val face = state.getValue(FaceAttachedHorizontalDirectionalBlock.FACE)
-        val facing = state.getValue(FaceAttachedHorizontalDirectionalBlock.FACING)
-        val base = Block.boxZ(leverSize.value * 16.0, leverSize.value * 16.0, 16.0 - leverSize.value * 16.0, 16.0)
-        return Shapes.rotateAttachFace(base)[face]?.get(facing) !!
+    fun getLeverShape(state: BlockState) = attachedShape(state, leverSize.value * 16.0, leverSize.value * 16.0)
+
+    private fun attachedShape(state: BlockState, size: Double, depth: Double): VoxelShape {
+        val min = 8.0 - size / 2.0
+        val max = 8.0 + size / 2.0
+
+        return when (state.getValue(FaceAttachedHorizontalDirectionalBlock.FACE)) {
+            AttachFace.FLOOR -> Block.box(min, 0.0, min, max, depth, max)
+            AttachFace.CEILING -> Block.box(min, 16.0 - depth, min, max, 16.0, max)
+            else -> when (state.getValue(FaceAttachedHorizontalDirectionalBlock.FACING)) {
+                Direction.SOUTH -> Block.box(min, min, 0.0, max, max, depth)
+                Direction.EAST -> Block.box(0.0, min, min, depth, max, max)
+                Direction.WEST -> Block.box(16.0 - depth, min, min, 16.0, max, max)
+                else -> Block.box(min, min, 16.0 - depth, max, max, 16.0)
+            }
+        }
     }
 
     private val blackListedLevers = listOf(

@@ -6,7 +6,6 @@ import com.github.noamm9.mixin.IVoxelShape
 import com.github.noamm9.utils.ColorUtils.withAlpha
 import com.github.noamm9.utils.NumbersUtils.times
 import com.github.noamm9.utils.render.Render2D.visualOrder
-import com.github.noamm9.utils.render.RenderHelper.width
 import net.minecraft.client.gui.Font
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
@@ -297,11 +296,14 @@ object Render3D {
         matrixStack.rotateCompat(camera.orientation)
         matrixStack.scale(toScale, - toScale, toScale)
 
-        for ((i, line) in text.lineSequence().withIndex()) collector.submitText(
-            matrixStack, - line.width() / 2f, i * 9f, line.visualOrder(), true,
-            if (phase) Font.DisplayMode.SEE_THROUGH else Font.DisplayMode.NORMAL,
-            LightCoordsUtil.FULL_BRIGHT, color.rgb, 0, 0
-        )
+        for ((i, line) in text.lineSequence().withIndex()) {
+            val sequence = line.visualOrder()
+            collector.submitText(
+                matrixStack, - mc.font.width(sequence) / 2f, i * 9f, sequence, true,
+                if (phase) Font.DisplayMode.SEE_THROUGH else Font.DisplayMode.NORMAL,
+                LightCoordsUtil.FULL_BRIGHT, color.rgb, 0, 0
+            )
+        }
 
         matrixStack.popPose()
     }

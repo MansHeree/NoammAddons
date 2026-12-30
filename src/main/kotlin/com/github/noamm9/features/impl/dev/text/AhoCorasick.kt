@@ -1,9 +1,7 @@
 package com.github.noamm9.features.impl.dev.text
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
-import it.unimi.dsi.fastutil.ints.IntOpenHashSet
-import net.minecraft.network.chat.Component
-import net.minecraft.network.chat.Style
+import net.minecraft.network.chat.*
 import net.minecraft.util.FormattedCharSequence
 import java.util.Optional
 import kotlin.collections.ArrayDeque
@@ -21,7 +19,6 @@ abstract class AhoCorasick {
     private var r0 = emptyArray<String>()
     private var r1 = emptyArray<Component>()
     private var r2 = emptyArray<FormattedCharSequence>()
-    private var firstChars = IntOpenHashSet()
 
     private var map0 = HashMap<String, String>()
     private var map1 = HashMap<String, Component>()
@@ -63,7 +60,6 @@ abstract class AhoCorasick {
             r0 = emptyArray()
             r1 = emptyArray()
             r2 = emptyArray()
-            firstChars = IntOpenHashSet()
             return
         }
 
@@ -71,7 +67,6 @@ abstract class AhoCorasick {
         r0 = Array(n) { map0[keys[it]] !! }
         r1 = Array(n) { map1[keys[it]] !! }
         r2 = Array(n) { map2[keys[it]] !! }
-        firstChars = IntOpenHashSet(IntArray(n) { ia[it][0] })
 
         root = Node()
         val queue = ArrayDeque<Node>(n * 4)
@@ -118,8 +113,21 @@ abstract class AhoCorasick {
         }
     }
 
+    private fun walk(start: Node, text: String): Node {
+        var state = start
+        var i = 0
+
+        while (i < text.length && state.output < 0) {
+            val cp = text.codePointAt(i)
+            state = state.goto.get(cp) ?: root
+            i += Character.charCount(cp)
+        }
+
+        return state
+    }
+
     fun fn(input: String): String {
-        if (ia.isEmpty()) return input
+        if (walk(root, input).output < 0) return input
         return stringCache.getOrPut(input) { replaceString(input) }
     }
 
@@ -127,15 +135,6 @@ abstract class AhoCorasick {
         val chars = input.codePoints().toArray()
         val size = chars.size
         if (size == 0) return input
-
-        var hasFirstChar = false
-        for (i in 0 until size) {
-            if (chars[i] in firstChars) {
-                hasFirstChar = true
-                break
-            }
-        }
-        if (! hasFirstChar) return input
 
         val sb = StringBuilder(size + 32)
         val b = IntArray(size)
@@ -216,7 +215,13 @@ abstract class AhoCorasick {
     }
 
     fun fn(input: Component): Component {
-        if (ia.isEmpty()) return input
+        var state = root
+        input.visit { str ->
+            state = walk(state, str)
+            if (state.output < 0) Optional.empty() else FormattedText.STOP_ITERATION
+        }
+        if (state.output < 0) return input
+
         return componentCache.getOrPut(input) { replaceComponent(input) }
     }
 
@@ -237,15 +242,6 @@ abstract class AhoCorasick {
         }, Style.EMPTY)
 
         if (size == 0) return input
-
-        var hasFirstChar = false
-        for (i in 0 until size) {
-            if (chars[i] in firstChars) {
-                hasFirstChar = true
-                break
-            }
-        }
-        if (! hasFirstChar) return input
 
         val result = Component.empty()
 
@@ -344,7 +340,13 @@ abstract class AhoCorasick {
     }
 
     fun fn(input: FormattedCharSequence): FormattedCharSequence {
-        if (ia.isEmpty()) return input
+        var state = root
+        input.accept { _, _, cp ->
+            state = state.goto.get(cp) ?: root
+            state.output < 0
+        }
+        if (state.output < 0) return input
+
         sequenceCache[input]?.let { return it }
         val result = replaceSequence(input)
         if (result !== input) sequenceCache[input] = result
@@ -352,13 +354,6 @@ abstract class AhoCorasick {
     }
 
     private fun replaceSequence(input: FormattedCharSequence): FormattedCharSequence {
-        var hasFirstChar = false
-        input.accept { _, _, cp ->
-            hasFirstChar = cp in firstChars
-            ! hasFirstChar
-        }
-        if (! hasFirstChar) return input
-
         var chars = IntArray(128)
         val styles = ArrayList<Style>(128)
         var size = 0

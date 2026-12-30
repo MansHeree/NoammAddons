@@ -36,12 +36,19 @@ object EtherwarpHelper {
         return null
     }
 
-    fun getEtherPos(pos: Vec3, lookVec: Vec3, distance: Double, forceSneak: Boolean = false): EtherPos {
+    fun getEtherPos(pos: Vec3, lookVec: Vec3, distance: Double, forceSneak: Boolean = false, wholeBlocks: Boolean = true): EtherPos {
         val player = mc.player ?: return EtherPos.NONE
         val eyeHeight = if (forceSneak && player.pose == Pose.STANDING) player.getEyeHeight(Pose.CROUCHING) else player.eyeHeight
         val startPos = getZeroPingCameraPos(pos).add(y = eyeHeight)
-        val endPos = startPos.add(lookVec.scale(distance))
+        val endPos = startPos.add(lookVec.scale(if (wholeBlocks) getReach(startPos, lookVec, distance) else distance))
         return traverseVoxels(startPos, endPos)
+    }
+
+    private fun getReach(start: Vec3, lookVec: Vec3, distance: Double): Double {
+        val axis = Direction.Axis.entries.maxBy { abs(lookVec.get(it)) }
+        val look = lookVec.get(axis)
+        val lastBlock = floor(start.get(axis)) + (distance * look).roundToInt()
+        return (lastBlock + 0.5 + sign(look) * 0.499999 - start.get(axis)) / look
     }
 
     private fun getZeroPingCameraPos(fallback: Vec3): Vec3 {

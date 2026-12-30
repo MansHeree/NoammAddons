@@ -39,5 +39,5 @@ object SuggestionManager {
         return null
     }
 
-    private fun String.normalize() = filterNot(Char::isWhitespace).lowercase()
+    fun String.normalize() = filterNot(Char::isWhitespace).lowercase()
 }

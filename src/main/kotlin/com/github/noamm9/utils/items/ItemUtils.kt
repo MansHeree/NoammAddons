@@ -20,6 +20,7 @@ object ItemUtils {
     @Suppress("KotlinConstantConditions")
     val ItemStack.customData get() = (getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY) as ICustomData).getTagDirect()
     val ItemStack.lore get() = getOrDefault(DataComponents.LORE, ItemLore.EMPTY).styledLines().map { it.formattedText }
+    val ItemStack.unformattedLore get() = getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines().map { it.unformattedText }
     val ItemStack.itemUUID get() = customData.getString("uuid").getOrNull() ?: ""
     val ItemStack.skyblockId: String
         get() {
@@ -70,12 +71,13 @@ object ItemUtils {
                 return "POTION-${potion.uppercase()}-$level${if (customData.getBooleanOr("enhanced", false)) "-ENHANCED" else ""}"
             }
 
-            if (sbItemID == "ATTRIBUTE_SHARD" || (sbItemID == null && isShard(hoverName.unformattedText, lore))) return getShardIdFromName(hoverName.unformattedText)
+            // nasty 1 line
+            if (sbItemID == "ATTRIBUTE_SHARD" || (sbItemID == null && isShard(hoverName.unformattedText, getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines().lastOrNull()?.unformattedText))) return getShardIdFromName(hoverName.unformattedText)
 
             return sbItemID.orEmpty()
         }
 
-    fun isShard(displayName: String, lore: List<String>) = " Shard " in displayName || displayName.endsWith(" Shard") || lore.lastOrNull()?.removeFormatting()?.substringBefore('(')?.trimEnd()?.endsWith(" SHARD") == true
+    fun isShard(displayName: String, lastLoreLine: String?) = " Shard " in displayName || displayName.endsWith(" Shard") || lastLoreLine?.substringBefore('(')?.trimEnd()?.endsWith(" SHARD") == true
     fun getShardIdFromName(displayName: String): String {
         val name = displayName.removeFormatting().uppercase().remove(shardCountSuffix).removeSuffix(" SHARD").replace(" ", "_")
         return shardIdOverrides[name] ?: "SHARD_$name"

@@ -86,7 +86,7 @@ object ItemTooltip: Feature("Adds item information and controls to item tooltips
             }
 
             if (showNpcSellPrice.value) NetworkLoop.getNpcSellPrice(event.stack.skyblockId)?.let { price ->
-                if (price > 0L) event.lore.add(Component.literal("§eNPC Sell: §6${formatComma(price)}"))
+                if (price > 0L) event.lore.add(Component.literal("§eNPC Sell: §6${formatComma(if (mc.hasShiftDown()) price * quantity else price)}"))
             }
         }
     }

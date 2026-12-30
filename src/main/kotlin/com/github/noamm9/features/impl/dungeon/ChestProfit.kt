@@ -47,6 +47,9 @@ object ChestProfit: Feature("Dungeon Chest Profit Calculator") {
 
     private val chestsToHighlight = mutableListOf<DungeonChest>()
     private var sortedChestsCache = emptyList<DungeonChest>()
+    private var openedChest: DungeonChest? = null
+    private var inCroesusChest = false
+    private var inCroesusMenu = false
 
     private val feather by lazy { ItemStack(Items.FEATHER) }
     private val npcLoc = vec(- 28, 119, 35)
@@ -195,21 +198,28 @@ object ChestProfit: Feature("Dungeon Chest Profit Calculator") {
             }
         }
 
-        register<ContainerEvent.Render.Slot.Pre> {
-            if (event.screen !is ContainerScreen) return@register
+        register<ContainerEvent.Open> {
             if (! LocationUtils.world.equalsOneOf(WorldType.DungeonHub, WorldType.Catacombs)) return@register
-            val titleName = event.screen.title.unformattedText
+            val title = event.screen.title.unformattedText
+            openedChest = DungeonChest.getFromName(title)
+            inCroesusChest = title.matches(croesusChestRegex)
+            inCroesusMenu = title.matches(croesusMenuRegex)
+        }
+
+        register<ContainerEvent.Render.Slot.Pre> {
+            if (openedChest == null && ! inCroesusChest && ! inCroesusMenu) return@register
+            if (event.screen !is ContainerScreen) return@register
 
             if (event.slot.index == 0) {
                 val width = 176f
                 val height = 166f
 
-                DungeonChest.getFromName(titleName)?.let {
+                openedChest?.let {
                     val color = if (it.profit < 0) "§4" else "§a"
                     val text = "Profit: $color${NumbersUtils.format(it.profit)}  "
                     event.context.drawString(text, width - text.width(), 6f)
                 } ?: run {
-                    if (croesusChestsProfit.value && croesusChestRegex.matches(titleName)) {
+                    if (croesusChestsProfit.value && inCroesusChest) {
                         sortedChestsCache.forEachIndexed { index, chest ->
                             val color = if (chest.profit < 0) "§4" else "§a"
                             val text = "${chest.displayText}: $color${NumbersUtils.format(chest.profit)}§r"
@@ -225,7 +235,7 @@ object ChestProfit: Feature("Dungeon Chest Profit Calculator") {
                 }
             }
 
-            if (croesusChestsProfit.value && titleName.matches(croesusChestRegex)) {
+            if (croesusChestsProfit.value && inCroesusChest) {
                 sortedChestsCache.take(2).forEachIndexed { index, chest ->
                     if (chest.profit < 0) return@forEachIndexed
                     if (chest.slot != event.slot.index) return@forEachIndexed
@@ -233,7 +243,7 @@ object ChestProfit: Feature("Dungeon Chest Profit Calculator") {
                     event.slot.highlight(event.context, color)
                 }
             }
-            else if (titleName.matches(croesusMenuRegex)) {
+            else if (inCroesusMenu) {
                 val stack = event.slot.item
                 if (stack.item != Items.PLAYER_HEAD) return@register
 

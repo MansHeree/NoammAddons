@@ -28,7 +28,7 @@ object GyroHelper: Feature("Renders a circle where your gyro will be located.", 
             if (! drawRing.value && ! drawBox.value) return@register
             if (boxColor.value.alpha + ringColor.value.alpha == 0) return@register
             if (player.mainHandItem.skyblockId != "GYROKINETIC_WAND") return@register
-            val ray = EtherwarpHelper.getEtherPos(player.position(), player.lookAngle, 25.0)
+            val ray = EtherwarpHelper.getEtherPos(player.position(), player.lookAngle, 25.0, wholeBlocks = false)
             val gyroPos = ray.pos ?: return@register
             val gyroPosAbove = gyroPos.above()
 

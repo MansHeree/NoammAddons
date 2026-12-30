@@ -18,7 +18,7 @@ object NetworkLoop: ISelfInit {
 
     private val bazaarPrices = ConcurrentHashMap<String, BazaarPrice>()
     private val lowestBinPrices = ConcurrentHashMap<String, Long>()
-    private val npcSellPrices = ConcurrentHashMap<String, Long>()
+    private val npcSellPrices = ConcurrentHashMap<String, Double>()
 
     @JvmField var electionData = ElectionData.empty
     @JvmField val nameToIdMap = ConcurrentHashMap<String, String>()
@@ -97,7 +97,7 @@ object NetworkLoop: ISelfInit {
             val item = element.jsonObject
             val id = item["id"]?.jsonPrimitive?.content ?: continue
             val name = item["name"]?.jsonPrimitive?.content ?: continue
-            val npcPrice = item["npc_sell_price"]?.jsonPrimitive?.longOrNull
+            val npcPrice = item["npc_sell_price"]?.jsonPrimitive?.doubleOrNull
 
             nameToIdMap[name] = id
             npcPrice?.let { npcSellPrices[id.replace(':', '-')] = it }

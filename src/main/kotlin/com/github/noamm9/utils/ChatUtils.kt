@@ -190,20 +190,15 @@ object ChatUtils: ISelfInit {
 
     val Component.unformattedText get() = string.removeFormatting()
     val Component.formattedText get() = formatted(this)
+    private val legacyColors = ChatFormatting.entries.mapNotNull { format ->
+        TextColor.fromLegacyFormat(format)?.let { it.value to format }
+    }.toMap()
+
     private val formatted = fun(comp: Component): String {
         val sb = StringBuilder()
 
         comp.visit({ style, string ->
-            style.color?.let { textColor ->
-                val colorMatch = ChatFormatting.entries.firstOrNull {
-                    TextColor.fromLegacyFormat(it)?.value == textColor.value
-                }
-
-                if (colorMatch != null) {
-                    sb.append(colorMatch)
-                }
-            }
-
+            style.color?.let { legacyColors[it.value] }?.let { sb.append(it) }
             if (style.isBold) sb.append(ChatFormatting.BOLD)
             if (style.isItalic) sb.append(ChatFormatting.ITALIC)
             if (style.isUnderlined) sb.append(ChatFormatting.UNDERLINE)

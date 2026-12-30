@@ -282,6 +282,7 @@ class ClickGuiScreen: Screen(Component.literal("ClickGUI")) {
 
     fun openFeatureWindow(feature: Feature, preferredX: Float? = null, preferredY: Float? = null) {
         openWindow((feature as? IFeatureWindow)?.run { feature.createWindow() } ?: FeatureConfigWindow(feature), preferredX, preferredY)
+        (configWindows.last() as? FeatureConfigWindow)?.scrollToSetting(searchQuery)
     }
 
     fun openWindow(window: FeatureWindow, preferredX: Float? = null, preferredY: Float? = null) {

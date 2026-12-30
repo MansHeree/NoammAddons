@@ -1,6 +1,7 @@
 package com.github.noamm9.ui.clickgui.components
 
 import com.github.noamm9.features.Feature
+import com.github.noamm9.ui.clickgui.SuggestionManager.normalize
 import com.github.noamm9.ui.clickgui.TooltipManager
 import com.github.noamm9.ui.clickgui.components.settings.*
 import com.github.noamm9.ui.clickgui.components.settings.impl.CategoryWidget
@@ -234,6 +235,18 @@ open class FeatureConfigWindow(feature: Feature): FeatureWindow(feature) {
             }
         }
         return false
+    }
+
+    fun scrollToSetting(query: String) {
+        val cleanQuery = query.normalize()
+        if (feature.name.normalize().contains(cleanQuery)) return
+        val widget = widgets.firstOrNull { it.config.visibility() && it.name.normalize().contains(cleanQuery) }
+            ?: categories.filter { it.name.normalize().contains(cleanQuery) }.flatMap { it.widgets }.firstOrNull { it.config.visibility() }
+            ?: return
+        if (useSidebar) selectedCategory = categories.first { widget in it.widgets }
+        scroll.scrollTo(currentWidgets.filter { it.config.visibility() }.takeWhile { it !== widget }.sumOf { it.height + settingSpacing.toInt() } - 40f)
+        highlightedWidget = widget
+        highlightStart = System.currentTimeMillis()
     }
 
     override fun updateLayout() {

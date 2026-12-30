@@ -39,8 +39,7 @@ object RenderOptimizer: Feature("Optimize Rendering by hiding useless stuff.") {
 
     private val health0Regex = Regex("""\[Lv\d+] .+ 0/.+❤""")
     private val hiddenEntities = Collections.newSetFromMap<Entity>(WeakHashMap())
-    private val entityNameCache = WeakHashMap<Entity, EntityNameInfo>()
-    private val componentNameStringCache = WeakHashMap<Entity, String>()
+    private val nametags = WeakHashMap<Entity, Nametag>()
 
     override fun init() {
         register<MainThreadPacketReceivedEvent.Pre> {
@@ -51,7 +50,7 @@ object RenderOptimizer: Feature("Optimize Rendering by hiding useless stuff.") {
                     val entity = level.getEntity(packet.id)
                     if (entity != null && entity in hiddenEntities) return@register
 
-                    entity?.let(componentNameStringCache::remove)
+                    entity?.let(nametags::remove)
 
                     if (hideTalismanCoins.value) {
                         val itemStack = packet.packedItems.firstNotNullOfOrNull { entry -> entry.value() as? ItemStack }
@@ -121,32 +120,34 @@ object RenderOptimizer: Feature("Optimize Rendering by hiding useless stuff.") {
                 return@register
             }
 
+            if (! LocationUtils.inSkyblock) return@register
+            if (! hide0HealthNames.value && ! hideStar.value && ! hideNonStar.value) return@register
             val customName = event.entity.customName ?: return@register
-            if (hide0HealthNames.value && LocationUtils.inSkyblock && event.entity is ArmorStand) {
-                val nameStr = componentNameStringCache.getOrPut(event.entity) { customName.string }
-                if (event.entity in hiddenEntities || nameStr == "0" || health0Regex.matches(nameStr)) {
-                    hiddenEntities.add(event.entity)
-                    event.isCanceled = true
-                    return@register
-                }
+            val nametag = nametags.getOrPut(event.entity) { Nametag.parse(customName) }
+
+            if (nametag.isDead && hide0HealthNames.value && event.entity is ArmorStand) {
+                hiddenEntities.add(event.entity)
+                event.isCanceled = true
+                return@register
             }
 
+            if (! nametag.isHealthTag) return@register
             if (! LocationUtils.inDungeon) return@register
 
-            val info = entityNameCache.getOrPut(event.entity) {
-                val formatted = customName.formattedText
-                EntityNameInfo(formatted.contains("✯"), formatted.endsWith("§c❤"))
-            }
-
-            if (! info.isHealthTag) return@register
-
-            if ((info.isStarred && hideStar.value) || (! info.isStarred && hideNonStar.value)) {
-                event.isCanceled = true
-            }
+            val shouldHide = if (nametag.isStarred) hideStar.value else hideNonStar.value
+            if (shouldHide) event.isCanceled = true
         }
     }
 
-    private data class EntityNameInfo(val isStarred: Boolean, val isHealthTag: Boolean)
+    private class Nametag(val isStarred: Boolean, val isHealthTag: Boolean, val isDead: Boolean) {
+        companion object {
+            fun parse(name: Component): Nametag {
+                val formatted = name.formattedText
+                val plain = name.string
+                return Nametag(formatted.contains("✯"), formatted.endsWith("§c❤"), plain == "0" || health0Regex.matches(plain))
+            }
+        }
+    }
 
     private val COIN_MODELS = listOf(1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000).map {
         Identifier.parse("hypixel_skyblock:item/uncategorized/${it}_coin")

@@ -16,6 +16,7 @@ import com.github.noamm9.utils.NumbersUtils.toFixed
 import com.github.noamm9.utils.dungeons.enums.DungeonClass
 import com.github.noamm9.utils.items.ItemRarity
 import com.github.noamm9.utils.items.ItemUtils.lore
+import com.github.noamm9.utils.items.ItemUtils.unformattedLore
 import com.github.noamm9.utils.network.ProfileUtils
 import com.github.noamm9.utils.network.cache.ProfileCache
 import com.github.noamm9.utils.render.Render2D.drawString
@@ -90,10 +91,9 @@ object PartyFinder: Feature(), ICommandProvider {
             val classes = mutableListOf<String>()
             var levelRequired = 0
 
-            for (line in item.lore) {
-                val cleanLine = line.removeFormatting()
-                if (showLevelReq.value) levelRequiredRegex.find(cleanLine)?.groupValues?.get(1)?.toInt()?.let { levelRequired = it }
-                if (showMissingOverlay.value) partyMembersRegex.matchEntire(cleanLine)?.destructured?.let { classes.add(it.component2()) }
+            for (line in item.unformattedLore) {
+                if (showLevelReq.value) levelRequiredRegex.find(line)?.groupValues?.get(1)?.toInt()?.let { levelRequired = it }
+                if (showMissingOverlay.value) partyMembersRegex.matchEntire(line)?.destructured?.let { classes.add(it.component2()) }
             }
 
             event.context.pose().translate(event.slot.x.toFloat(), event.slot.y.toFloat())
@@ -409,7 +409,7 @@ object PartyFinder: Feature(), ICommandProvider {
                 return buildString {
                     if (showTooltipStats["Catacombs Level"]) append("§b(§6${data.cataLevel.toInt()}§b)§r ")
                     if (showTooltipStats["Total Secrets & Avg"]) append("§8[§a${data.dungeons.secrets}§8/§b${data.secretAverage.toFixed(2)}§8]§r ")
-                    if (showTooltipStats["Magical Power"]) append("§8[§d${data.magicalPower}§8]§r ")
+                    if (showTooltipStats["Magical Power"]) append("§8[${if (data.talismanBagData.isBlank()) "§cAPI off" else "§d${data.magicalPower}"}§8]§r ")
                     if (showTooltipStats["PB Time"]) {
                         val pbObj = if (type == 'F') data.dungeons.catacombs else data.dungeons.masterCatacombs
                         val pb = pbObj.fastestTimeSPlus["$floor"]?.let(::formatTime) ?: "N/A"
