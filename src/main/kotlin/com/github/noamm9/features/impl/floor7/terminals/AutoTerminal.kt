@@ -183,7 +183,7 @@ object AutoTerminal: Feature("Automatically clicks terminals for you.") {
         if (! triggerbot || ! aimFirst.value) return
         val handler = currentHandler ?: return
         if (! handler.enabled()) return
-        val opened = openedTerminal()
+        val opened = openedTerminal() ?: return
         if (opened != aimFor) {
             aimFor = opened
             aimSlot = null
@@ -214,8 +214,8 @@ object AutoTerminal: Feature("Automatically clicks terminals for you.") {
     /** The cursor is still on its way to the first slot: nothing is clicked meanwhile. */
     private fun aiming() = triggerbot && aimFirst.value && ! (aimDone && aimFor == openedTerminal())
 
-    /** Which terminal is open: the simulator's screen, or the real one's opening time. */
-    private fun openedTerminal(): Any = simScreen ?: TerminalListener.initialOpenTime
+    /** Which terminal is open: the simulator's screen, or the real one's opening time; null until the real one's items are in. */
+    private fun openedTerminal(): Any? = simScreen ?: TerminalListener.initialOpenTime.takeIf { it != 0L }
 
     /** The first slot to click: Numbers' 1 (the solution's first for the rest), Melody's button in its current row. */
     private fun firstSlot(handler: Terminal, inSolver: Boolean): Int? {
